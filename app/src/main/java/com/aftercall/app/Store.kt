@@ -56,6 +56,9 @@ object Store {
         "سلام عليكم، أنا بالطريق إلك"
     )
 
+    // نفس pretty لكن معزول باتجاه LTR حتى لا تنقلب مجموعات الرقم داخل نص عربي
+    fun prettyLtr(n: String): String = "\u2066" + pretty(n) + "\u2069"
+
     // رقم عراقي بصيغة محلية مقسمة: 0770 123 4567
     fun pretty(n: String): String {
         val d = ascii(n).filter { it in '0'..'9' }

@@ -172,7 +172,7 @@ class ScanActivity : ComponentActivity() {
         panel.removeAllViews()
         hint.text = "تم العثور على ${list.size} أرقام، اختر الرقم"
         for (n in list) {
-            val b = T.button(this, Store.pretty(n), true) { options(n) }.also { T.iconStart(this, it, R.drawable.ic_call, T.WHITE) }
+            val b = T.button(this, Store.prettyLtr(n), true) { options(n) }.also { T.iconStart(this, it, R.drawable.ic_call, T.WHITE) }
             b.textDirection = View.TEXT_DIRECTION_LTR
             b.textSize = 18f
             val lp = LinearLayout.LayoutParams(-1, -2)
@@ -373,7 +373,7 @@ class ScanActivity : ComponentActivity() {
         if (done || nums.isEmpty()) return
         for (n in nums) hits[n] = (hits[n] ?: 0) + 1
         val best = hits.entries.maxByOrNull { it.value } ?: return
-        hint.text = "جارٍ التأكد: " + Store.pretty(best.key)
+        hint.text = "جارٍ التأكد: " + Store.prettyLtr(best.key)
         if (best.value >= 2 || manual) {
             done = true
             manual = false

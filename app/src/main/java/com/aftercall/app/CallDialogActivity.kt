@@ -63,12 +63,12 @@ class CallDialogActivity : Activity() {
             val htx = LinearLayout(this)
             htx.orientation = LinearLayout.VERTICAL
             htx.setPadding(dp(12), 0, dp(4), 0)
-            val title = T.label(this, if (name.isNotBlank()) name else Store.pretty(number), 20f, T.INK, true)
+            val title = T.label(this, if (name.isNotBlank()) name else Store.prettyLtr(number), 20f, T.INK, true)
             if (name.isBlank()) title.textDirection = View.TEXT_DIRECTION_LTR
             title.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             title.maxLines = 1
             htx.addView(title)
-            val sub = T.label(this, if (name.isNotBlank()) Store.pretty(number) else "رقم غير محفوظ", 14f, T.MUTED)
+            val sub = T.label(this, if (name.isNotBlank()) Store.prettyLtr(number) else "رقم غير محفوظ", 14f, T.MUTED)
             if (name.isNotBlank()) sub.textDirection = View.TEXT_DIRECTION_LTR
             sub.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             htx.addView(sub)

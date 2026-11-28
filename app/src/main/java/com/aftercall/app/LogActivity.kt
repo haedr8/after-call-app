@@ -99,13 +99,13 @@ class LogActivity : Activity() {
         txt.setPadding(dp(12), 0, 0, 0)
         val missed = type == CallLog.Calls.MISSED_TYPE
         val l1 = T.label(
-            this, if (name.isNotBlank()) name else if (number.isBlank()) "رقم مخفي" else Store.pretty(number),
+            this, if (name.isNotBlank()) name else if (number.isBlank()) "رقم مخفي" else Store.prettyLtr(number),
             16f, if (missed) color else T.INK, true
         )
         if (name.isBlank()) l1.textDirection = View.TEXT_DIRECTION_LTR
         l1.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         txt.addView(l1)
-        val sub = (if (name.isNotBlank()) Store.pretty(number) + "  •  " else "") + kind + "  •  " +
+        val sub = (if (name.isNotBlank()) Store.prettyLtr(number) + "  •  " else "") + kind + "  •  " +
             DateUtils.getRelativeTimeSpanString(date, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) +
             (if (dur > 0) "  •  " + dur / 60 + ":" + String.format(java.util.Locale.US, "%02d", dur % 60) else "")
         val l2 = T.label(this, sub, 13f, T.MUTED)
