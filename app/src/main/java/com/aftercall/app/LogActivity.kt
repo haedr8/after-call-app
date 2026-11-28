@@ -5,79 +5,135 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ContentResolver
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.CallLog
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AbsListView
+import android.widget.BaseAdapter
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.ListView
 import android.widget.TextView
+import android.widget.Toast
 
 class LogActivity : Activity() {
 
+    private class Entry(
+        val id: Long, val number: String, val name: String,
+        val type: Int, val date: Long, val dur: Long
+    )
+
     private fun dp(v: Int) = T.dp(this, v)
+
+    private val main = Handler(Looper.getMainLooper())
+    private var items: List<Entry> = emptyList()
+    private var list: ListView? = null
+    private var status: TextView? = null
+    private var clearBtn: View? = null
+    private var gen = 0
+    private var pendingDelete: (() -> Unit)? = null
+
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = items.size
+        override fun getItem(p: Int) = items[p]
+        override fun getItemId(p: Int) = items[p].id
+        override fun getView(p: Int, convert: View?, parent: ViewGroup?): View = row(items[p])
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        if (!Phone.granted(this, Manifest.permission.READ_CALL_LOG)) {
+            noPermission()
+            return
+        }
+        val lv = ListView(this)
+        lv.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        lv.setBackgroundColor(T.BG)
+        lv.divider = null
+        lv.dividerHeight = 0
+        lv.clipToPadding = false
+        lv.setPadding(dp(12), dp(12), dp(12), dp(12))
+        Ui.fit(lv, dp(12), dp(12))
+        lv.addHeaderView(header(), null, false)
+        lv.adapter = adapter
+        list = lv
+        setContentView(lv)
+    }
 
     override fun onResume() {
         super.onResume()
-        build()
+        if (list != null) load()
     }
 
-    private fun build() {
+    private fun header(): View {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        col.setPadding(dp(12), dp(12), dp(12), dp(12))
-        Ui.fit(col, dp(12), dp(12))
         val title = T.label(this, "سجل المكالمات", 22f, T.INK, true)
         title.gravity = Gravity.CENTER
         col.addView(title, T.gap(this, 4))
+        val clear = T.button(this, "مسح سجل المكالمات", false) { askClear() }
+        clear.visibility = View.GONE
+        clearBtn = clear
+        col.addView(clear, T.gap(this, 10))
+        val s = T.label(this, "جارِ التحميل…", 15f, T.MUTED)
+        s.gravity = Gravity.CENTER
+        status = s
+        col.addView(s, T.gap(this, 16))
+        col.setPadding(0, 0, 0, dp(6))
+        col.layoutParams = AbsListView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        return col
+    }
 
-        if (!Phone.granted(this, Manifest.permission.READ_CALL_LOG)) {
-            val m = T.label(
-                this,
-                "لعرض السجل اجعل «حولني» تطبيق الهاتف ووافق على صلاحية السجل من الشاشة الرئيسية.",
-                15f, T.MUTED
-            )
-            m.gravity = Gravity.CENTER
-            col.addView(m, T.gap(this, 20))
-            col.addView(T.button(this, "فتح الشاشة الرئيسية", true) {
-                startActivity(Intent(this, MainActivity::class.java))
-            }, T.gap(this, 12))
-        } else {
+    // Reads the log off the main thread so the screen opens immediately.
+    private fun load() {
+        val my = ++gen
+        Thread {
+            val out = ArrayList<Entry>()
             try {
-                val args = android.os.Bundle().apply {
-                    putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "date DESC")
-                    putInt(ContentResolver.QUERY_ARG_LIMIT, 150)
+                val args = Bundle().apply {
+                    putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, CallLog.Calls.DATE + " DESC")
+                    putInt(ContentResolver.QUERY_ARG_LIMIT, 300)
                 }
                 contentResolver.query(
                     CallLog.Calls.CONTENT_URI,
                     arrayOf(
-                        CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE,
-                        CallLog.Calls.DATE, CallLog.Calls.DURATION
+                        CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME,
+                        CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION
                     ),
                     args, null
                 )?.use { c ->
                     while (c.moveToNext()) {
-                        row(col, c.getString(0) ?: "", c.getString(1) ?: "", c.getInt(2), c.getLong(3), c.getLong(4))
+                        out.add(
+                            Entry(
+                                c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "",
+                                c.getInt(3), c.getLong(4), c.getLong(5)
+                            )
+                        )
                     }
                 }
             } catch (e: Exception) {
             }
-            if (col.childCount == 1) {
-                col.addView(T.label(this, "لا توجد مكالمات", 15f, T.MUTED), T.gap(this, 20))
+            main.post {
+                if (my != gen || isFinishing) return@post
+                items = out
+                adapter.notifyDataSetChanged()
+                status?.visibility = if (out.isEmpty()) View.VISIBLE else View.GONE
+                status?.text = "لا توجد مكالمات"
+                clearBtn?.visibility = if (out.isEmpty()) View.GONE else View.VISIBLE
             }
-        }
-        val sv = ScrollView(this)
-        sv.setBackgroundColor(T.BG)
-        sv.addView(col)
-        setContentView(sv)
+        }.start()
     }
 
-    private fun row(col: LinearLayout, number: String, name: String, type: Int, date: Long, dur: Long) {
-        val (arrow, color, kind) = when (type) {
+    private fun row(e: Entry): View {
+        val (arrow, color, kind) = when (e.type) {
             CallLog.Calls.INCOMING_TYPE -> Triple("↙", T.OK, "واردة")
             CallLog.Calls.OUTGOING_TYPE -> Triple("↗", T.TEAL, "صادرة")
             CallLog.Calls.MISSED_TYPE -> Triple("↙", 0xFFD32F2F.toInt(), "فائتة")
@@ -97,17 +153,18 @@ class LogActivity : Activity() {
         val txt = LinearLayout(this)
         txt.orientation = LinearLayout.VERTICAL
         txt.setPadding(dp(12), 0, 0, 0)
-        val missed = type == CallLog.Calls.MISSED_TYPE
+        val missed = e.type == CallLog.Calls.MISSED_TYPE
         val l1 = T.label(
-            this, if (name.isNotBlank()) name else if (number.isBlank()) "رقم مخفي" else Store.prettyLtr(number),
+            this,
+            if (e.name.isNotBlank()) e.name else if (e.number.isBlank()) "رقم مخفي" else Store.prettyLtr(e.number),
             16f, if (missed) color else T.INK, true
         )
-        if (name.isBlank()) l1.textDirection = View.TEXT_DIRECTION_LTR
+        if (e.name.isBlank()) l1.textDirection = View.TEXT_DIRECTION_LTR
         l1.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         txt.addView(l1)
-        val sub = (if (name.isNotBlank()) Store.prettyLtr(number) + "  •  " else "") + kind + "  •  " +
-            DateUtils.getRelativeTimeSpanString(date, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) +
-            (if (dur > 0) "  •  " + dur / 60 + ":" + String.format(java.util.Locale.US, "%02d", dur % 60) else "")
+        val sub = (if (e.name.isNotBlank()) Store.prettyLtr(e.number) + "  •  " else "") + kind + "  •  " +
+            DateUtils.getRelativeTimeSpanString(e.date, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) +
+            (if (e.dur > 0) "  •  " + e.dur / 60 + ":" + String.format(java.util.Locale.US, "%02d", e.dur % 60) else "")
         val l2 = T.label(this, sub, 13f, T.MUTED)
         l2.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         txt.addView(l2)
@@ -115,33 +172,102 @@ class LogActivity : Activity() {
         box.addView(line)
         box.isClickable = true
         box.setOnClickListener {
-            if (number.isNotBlank()) {
+            if (e.number.isNotBlank()) {
                 startActivity(
                     Intent(this, CallDialogActivity::class.java)
-                        .putExtra("number", number).putExtra("name", name)
+                        .putExtra("number", e.number).putExtra("name", e.name)
                 )
             }
         }
-        col.addView(box, T.gap(this, 6))
+        box.setOnLongClickListener {
+            AlertDialog.Builder(this)
+                .setTitle(if (e.name.isNotBlank()) e.name else Store.pretty(e.number))
+                .setItems(arrayOf("حذف من السجل")) { _, _ -> withWrite { deleteOne(e.id) } }
+                .setNegativeButton("إغلاق", null)
+                .show()
+            true
+        }
+        val wrap = FrameLayout(this)
+        wrap.setPadding(0, dp(3), 0, dp(3))
+        wrap.addView(box)
+        return wrap
     }
 
-    private fun options(number: String, name: String) {
+    private fun askClear() {
         AlertDialog.Builder(this)
-            .setTitle(if (name.isNotBlank()) name else number)
-            .setItems(arrayOf("اتصال", "رسائل واتساب الجاهزة", "SMS")) { _, w ->
-                when (w) {
-                    0 -> Phone.place(this, number)
-                    1 -> startActivity(
-                        Intent(this, CallDialogActivity::class.java)
-                            .putExtra("number", number).putExtra("name", name)
-                    )
-                    2 -> try {
-                        startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))))
-                    } catch (e: Exception) {
-                    }
-                }
-            }
-            .setNegativeButton("إغلاق", null)
+            .setTitle("مسح سجل المكالمات")
+            .setMessage("راح تنحذف كل المكالمات من سجل الهاتف. ما تكدر ترجعها.")
+            .setPositiveButton("مسح الكل") { _, _ -> withWrite { clearAll() } }
+            .setNegativeButton("إلغاء", null)
             .show()
+    }
+
+    private fun withWrite(action: () -> Unit) {
+        if (Phone.granted(this, Manifest.permission.WRITE_CALL_LOG)) {
+            action()
+        } else {
+            pendingDelete = action
+            requestPermissions(arrayOf(Manifest.permission.WRITE_CALL_LOG), 61)
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (code != 61) return
+        val act = pendingDelete
+        pendingDelete = null
+        if (Phone.granted(this, Manifest.permission.WRITE_CALL_LOG)) {
+            act?.invoke()
+        } else {
+            Toast.makeText(this, "لازم توافق على صلاحية تعديل السجل حتى تمسح", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun clearAll() {
+        Thread {
+            val ok = try {
+                contentResolver.delete(CallLog.Calls.CONTENT_URI, null, null); true
+            } catch (e: Exception) {
+                false
+            }
+            main.post {
+                Toast.makeText(this, if (ok) "انمسح السجل" else "ما كدرت أمسح السجل", Toast.LENGTH_SHORT).show()
+                load()
+            }
+        }.start()
+    }
+
+    private fun deleteOne(id: Long) {
+        Thread {
+            try {
+                contentResolver.delete(CallLog.Calls.CONTENT_URI, CallLog.Calls._ID + "=?", arrayOf(id.toString()))
+            } catch (e: Exception) {
+            }
+            main.post { load() }
+        }.start()
+    }
+
+    private fun noPermission() {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        col.setBackgroundColor(T.BG)
+        col.setPadding(dp(12), dp(12), dp(12), dp(12))
+        Ui.fit(col, dp(12), dp(12))
+        val title = T.label(this, "سجل المكالمات", 22f, T.INK, true)
+        title.gravity = Gravity.CENTER
+        col.addView(title, T.gap(this, 4))
+        val m = T.label(
+            this,
+            "لعرض السجل اجعل «حولني» تطبيق الهاتف ووافق على صلاحية السجل من الشاشة الرئيسية.",
+            15f, T.MUTED
+        )
+        m.gravity = Gravity.CENTER
+        col.addView(m, T.gap(this, 20))
+        col.addView(T.button(this, "فتح الشاشة الرئيسية", true) {
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+        }, T.gap(this, 12))
+        setContentView(col)
     }
 }

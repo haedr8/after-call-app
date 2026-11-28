@@ -7,6 +7,7 @@
 | الإذن | السبب |
 |---|---|
 | READ_CALL_LOG | عرض سجل المكالمات داخل التطبيق (وظيفة أساسية لتطبيق الهاتف) |
+| WRITE_CALL_LOG | مسح سجل المكالمات أو حذف مكالمة منه بطلب المستخدم (وظيفة أساسية لتطبيق الهاتف) |
 | READ_CONTACTS | عرض اسم المتصل |
 | CALL_PHONE | إجراء المكالمات من لوحة الأرقام والسجل |
 | READ_PHONE_STATE | حالة المكالمة |
@@ -20,7 +21,7 @@
 
 ## Permissions Declaration Form (Call Log)
 - اختر: **Default Phone handler**.
-- English justification: The app is a full default phone handler (ROLE_DIALER) with dialer UI and InCallService. READ_CALL_LOG is used only to show the in-app call history. No data is transmitted; the app has no INTERNET permission.
+- English justification: The app is a full default phone handler (ROLE_DIALER) with dialer UI and InCallService. READ_CALL_LOG is used only to show the in-app call history; WRITE_CALL_LOG is used only when the user taps "clear call log" or deletes an entry. No data is transmitted; the app has no INTERNET permission.
 
 ## Data safety
 - Collect/share any data: **No** (لا INTERNET، لا يغادر شي الجهاز).
