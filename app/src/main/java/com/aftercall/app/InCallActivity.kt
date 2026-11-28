@@ -174,14 +174,14 @@ class InCallActivity : Activity() {
         root.addView(sv0)
         val title = when {
             m.name.isNotBlank() -> m.name
-            m.number.isNotBlank() -> m.number
+            m.number.isNotBlank() -> Store.pretty(m.number)
             else -> "رقم غير معروف"
         }
         val nameV = big(title, 30f, 0xFFFFFFFF.toInt(), true)
         nameV.setPadding(0, dp(24), 0, dp(4))
         root.addView(nameV)
         if (m.name.isNotBlank() && m.number.isNotBlank()) {
-            val n = big(m.number, 16f, 0xFFB7D3D6.toInt())
+            val n = big(Store.pretty(m.number), 16f, 0xFFB7D3D6.toInt())
             n.textDirection = View.TEXT_DIRECTION_LTR
             root.addView(n)
         }

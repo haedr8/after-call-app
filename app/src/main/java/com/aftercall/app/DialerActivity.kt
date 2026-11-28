@@ -13,6 +13,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -81,12 +82,12 @@ class DialerActivity : Activity() {
         val top = LinearLayout(this)
         top.orientation = LinearLayout.HORIZONTAL
         top.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        top.addView(T.tonal(this, "🕘 السجل") {
-            startActivity(Intent(this, LogActivity::class.java))
-        }, LinearLayout.LayoutParams(0, dp(48), 1f).also { it.setMargins(dp(4), 0, dp(4), 0) })
-        top.addView(T.tonal(this, "🏠 حولني") {
-            startActivity(Intent(this, MainActivity::class.java))
-        }, LinearLayout.LayoutParams(0, dp(48), 1f).also { it.setMargins(dp(4), 0, dp(4), 0) })
+        val bLog = T.tonal(this, "السجل") { startActivity(Intent(this, LogActivity::class.java)) }
+        T.iconStart(this, bLog, R.drawable.ic_history, T.TEAL)
+        top.addView(bLog, LinearLayout.LayoutParams(0, dp(48), 1f).also { it.setMargins(dp(4), 0, dp(4), 0) })
+        val bHome = T.tonal(this, "حولني") { startActivity(Intent(this, MainActivity::class.java)) }
+        T.iconStart(this, bHome, R.drawable.ic_home, T.TEAL)
+        top.addView(bHome, LinearLayout.LayoutParams(0, dp(48), 1f).also { it.setMargins(dp(4), 0, dp(4), 0) })
         root.addView(top)
 
         nameV = T.label(this, "", 15f, T.MUTED)
@@ -105,7 +106,7 @@ class DialerActivity : Activity() {
         }
         root.addView(display, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(nameV)
-        val hintV = T.label(this, "اضغط مطولاً على الرقم للصق أو النسخ  •  زر الاتصال: خيارات، ومطولاً: اتصال مباشر", 12f, T.MUTED)
+        val hintV = T.label(this, "اضغط مطوّلًا على الرقم للصق أو النسخ • زر الاتصال: خيارات، ومطوّلًا: اتصال مباشر", 12f, T.MUTED)
         hintV.gravity = Gravity.CENTER
         hintV.tag = "hint"
         root.addView(hintV)
@@ -125,13 +126,13 @@ class DialerActivity : Activity() {
 
         val last = LinearLayout(this)
         last.orientation = LinearLayout.HORIZONTAL
-        val contacts = T.tonal(this, "👤") { startActivity(Intent(this, ContactsActivity::class.java)) }
-        val call = T.button(this, "📞", true) { doCall() }
+        val contacts = iconKey(R.drawable.ic_person, T.TEAL, T.TONAL) { startActivity(Intent(this, ContactsActivity::class.java)) }
+        val call = iconKey(R.drawable.ic_call, T.WHITE, 0xFF1FA67A.toInt()) { doCall() }
         call.setOnLongClickListener {
             if (number.isNotEmpty()) Phone.place(this, number.toString())
             true
         }
-        val del = T.tonal(this, "⌫") { backspace() }
+        val del = iconKey(R.drawable.ic_backspace, T.TEAL, T.TONAL) { backspace() }
         del.setOnLongClickListener {
             number.setLength(0)
             update()
@@ -144,6 +145,18 @@ class DialerActivity : Activity() {
         root.addView(last, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
         update()
+    }
+
+    private fun iconKey(icon: Int, tint: Int, bg: Int, onClick: () -> Unit): FrameLayout {
+        val f = FrameLayout(this)
+        f.background = T.ripple(this, bg, 18)
+        f.isClickable = true
+        val iv = T.iconView(this, icon, tint, 28)
+        val lp = FrameLayout.LayoutParams(dp(28), dp(28))
+        lp.gravity = Gravity.CENTER
+        f.addView(iv, lp)
+        f.setOnClickListener { onClick() }
+        return f
     }
 
     private fun cleanNumber(raw: String): String {

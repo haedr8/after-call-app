@@ -149,13 +149,13 @@ class ScanActivity : ComponentActivity() {
         panel.addView(zoom, LinearLayout.LayoutParams(-1, -2))
         panel.addView(
             row(
-                T.button(this, "📸 التقاط الآن", true) { captureNow() },
-                T.button(this, "🖼 من الصور", false) { pickImage() }
+                T.button(this, "التقاط الآن", true) { captureNow() }.also { T.iconStart(this, it, R.drawable.ic_camera, T.WHITE) },
+                T.button(this, "من الصور", false) { pickImage() }.also { T.iconStart(this, it, R.drawable.ic_image, T.TEAL) }
             )
         )
         panel.addView(
             row(
-                T.button(this, "🔦 إضاءة", false) { toggleTorch() },
+                T.button(this, "إضاءة", false) { toggleTorch() }.also { T.iconStart(this, it, R.drawable.ic_flash, T.TEAL) },
                 T.button(this, "إغلاق", false) { finish() }
             )
         )
@@ -172,7 +172,7 @@ class ScanActivity : ComponentActivity() {
         panel.removeAllViews()
         hint.text = "تم العثور على ${list.size} أرقام، اختر الرقم"
         for (n in list) {
-            val b = T.button(this, "📞  $n", true) { options(n) }
+            val b = T.button(this, Store.pretty(n), true) { options(n) }.also { T.iconStart(this, it, R.drawable.ic_call, T.WHITE) }
             b.textDirection = View.TEXT_DIRECTION_LTR
             b.textSize = 18f
             val lp = LinearLayout.LayoutParams(-1, -2)
@@ -181,7 +181,7 @@ class ScanActivity : ComponentActivity() {
         }
         panel.addView(
             row(
-                T.button(this, "🔄 مسح جديد", false) { rescan() },
+                T.button(this, "مسح جديد", false) { rescan() }.also { T.iconStart(this, it, R.drawable.ic_refresh, T.TEAL) },
                 T.button(this, "إغلاق", false) { finish() }
             )
         )
@@ -361,10 +361,6 @@ class ScanActivity : ComponentActivity() {
                 val txt = ar.read(bmp).joinToString("\n")
                 val nums = PhoneScan.findAll(applicationContext, txt)
                 ui.post {
-                    if (nums.isEmpty() && !done) {
-                        val raw = txt.replace(Regex("\\s+"), " ").trim().take(40)
-                        if (raw.isNotEmpty()) hint.text = "قرأت: $raw"
-                    }
                     onNumbers(nums)
                 }
             } finally {
@@ -377,7 +373,7 @@ class ScanActivity : ComponentActivity() {
         if (done || nums.isEmpty()) return
         for (n in nums) hits[n] = (hits[n] ?: 0) + 1
         val best = hits.entries.maxByOrNull { it.value } ?: return
-        hint.text = "جارٍ التأكد: ${best.key}"
+        hint.text = "جارٍ التأكد: " + Store.pretty(best.key)
         if (best.value >= 2 || manual) {
             done = true
             manual = false

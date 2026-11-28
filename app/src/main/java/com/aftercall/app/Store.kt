@@ -40,12 +40,36 @@ object Store {
     private fun notes(c: Context) = c.getSharedPreferences("notes", Context.MODE_PRIVATE)
 
     fun defaults(): List<Tpl> = listOf(
-        Tpl("📍 طلب لوكيشن", "سلام عليكم، دز لي لوكيشن (موقع)"),
-        Tpl("🚪 باركود / نداء", "سلام عليكم، ممكن تدز لي باركود أو تسوي لي نداء حتى أدخل للمجمع"),
+        Tpl("📍 طلب لوكيشن", "السلام عليكم، ممكن تدزّلي اللوكيشن (الموقع)؟"),
+        Tpl("🚪 باركود / نداء", "السلام عليكم، ممكن تدزّلي الباركود أو تسوّيلي نداء حتى أدخل للمجمّع؟"),
         Tpl("💬 واتساب", "السلام عليكم"),
-        Tpl("✅ وصلت", "سلام عليكم، وصلت عند الباب"),
-        Tpl("🛵 بالطريق", "سلام عليكم، أنا بالطريق إلك")
+        Tpl("✅ وصلت", "السلام عليكم، وصلت عند الباب."),
+        Tpl("🛵 بالطريق", "السلام عليكم، أنا بالطريق إلك.")
     )
+
+    // نصوص الإصدارات السابقة: إذا المستخدم ما غيّرها نستبدلها بالنصوص المصححة
+    private val oldDefaultTexts = listOf(
+        "سلام عليكم، دز لي لوكيشن (موقع)",
+        "سلام عليكم، ممكن تدز لي باركود أو تسوي لي نداء حتى أدخل للمجمع",
+        "السلام عليكم",
+        "سلام عليكم، وصلت عند الباب",
+        "سلام عليكم، أنا بالطريق إلك"
+    )
+
+    // رقم عراقي بصيغة محلية مقسمة: 0770 123 4567
+    fun pretty(n: String): String {
+        val d = ascii(n).filter { it in '0'..'9' }
+        val loc = when {
+            d.length == 15 && d.startsWith("009647") -> "0" + d.drop(5)
+            d.length == 13 && d.startsWith("9647") -> "0" + d.drop(3)
+            d.length == 14 && d.startsWith("96407") -> d.drop(3)
+            d.length == 10 && d.startsWith("7") -> "0$d"
+            else -> d
+        }
+        return if (loc.length == 11 && loc.startsWith("07")) {
+            loc.substring(0, 4) + " " + loc.substring(4, 7) + " " + loc.substring(7)
+        } else n
+    }
 
     fun templates(c: Context): List<Tpl> {
         val raw = sp(c).getString("tpl", null) ?: return defaults()
@@ -56,7 +80,7 @@ object Store {
                 val o = a.getJSONObject(i)
                 l.add(Tpl(o.getString("l"), o.getString("t")))
             }
-            if (l.isEmpty()) defaults() else l
+            if (l.isEmpty() || l.map { it.text } == oldDefaultTexts) defaults() else l
         } catch (e: Exception) {
             defaults()
         }

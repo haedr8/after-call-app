@@ -47,14 +47,14 @@ class MainActivity : Activity() {
 
     private fun needed(): Array<String> = Phone.perms
 
-    private fun listRow(parent: LinearLayout, emoji: String, text: String, last: Boolean, onClick: () -> Unit) {
+    private fun listRow(parent: LinearLayout, icon: Int, text: String, last: Boolean, onClick: () -> Unit) {
         val r = LinearLayout(this)
         r.orientation = LinearLayout.HORIZONTAL
         r.gravity = Gravity.CENTER_VERTICAL
         r.layoutDirection = View.LAYOUT_DIRECTION_RTL
         r.setPadding(0, dp(13), 0, dp(13))
         r.isClickable = true
-        r.addView(T.label(this, emoji, 20f, T.INK))
+        r.addView(T.iconView(this, icon, T.TEAL, 22))
         val t = T.label(this, text, 15f, T.INK, true)
         t.setPadding(dp(12), 0, 0, 0)
         r.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -109,7 +109,7 @@ class MainActivity : Activity() {
         ht.orientation = LinearLayout.VERTICAL
         ht.setPadding(dp(12), 0, dp(12), 0)
         ht.addView(T.label(this, "حولني", 22f, T.INK, true))
-        ht.addView(T.label(this, "الإصدار " + versionLabel(), 12f, T.MUTED))
+        ht.addView(T.label(this, "خيارات سريعة بعد كل مكالمة", 12f, T.MUTED))
         header.addView(ht, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         statusPill = T.label(this, "", 12f, T.OK, true)
         statusPill.setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -118,7 +118,9 @@ class MainActivity : Activity() {
 
         // ---- شريط إكمال الإعداد (يظهر فقط عند وجود نقص) ----
         setupBanner = T.card(this)
-        setupBanner.addView(T.label(this, "⚠️ يلزم إكمال الإعداد ليعمل التطبيق", 15f, T.WARN, true))
+        val sbt = T.label(this, "يلزم إكمال الإعداد ليعمل التطبيق", 15f, T.WARN, true)
+        T.iconStart(this, sbt, R.drawable.ic_shield, T.WARN)
+        setupBanner.addView(sbt)
         setupBanner.addView(
             T.button(this, "فتح مركز الإعداد", true) { startActivity(Intent(this, SetupActivity::class.java)) },
             T.gap(this, 10)
@@ -135,7 +137,13 @@ class MainActivity : Activity() {
         hbg.cornerRadius = dp(28).toFloat()
         hero.background = hbg
         hero.setPadding(dp(22), dp(24), dp(22), dp(22))
-        hero.addView(T.label(this, "📷", 40f, T.WHITE))
+        val camBox = FrameLayout(this)
+        camBox.background = T.shape(this, 0x33FFFFFF, 18)
+        val camIc = T.iconView(this, R.drawable.ic_camera, T.WHITE, 30)
+        val camLp = FrameLayout.LayoutParams(dp(30), dp(30))
+        camLp.gravity = Gravity.CENTER
+        camBox.addView(camIc, camLp)
+        hero.addView(camBox, LinearLayout.LayoutParams(dp(56), dp(56)))
         hero.addView(T.label(this, "امسح رقم من ورقة", 24f, T.WHITE, true), T.gap(this, 6))
         hero.addView(
             T.label(this, "وجّه الكاميرا على الأوردر، ويظهر لك الاتصال والواتساب مباشرة. يقرأ الأرقام العربية والإنجليزية.", 14f, 0xEBFFFFFF.toInt()),
@@ -148,15 +156,15 @@ class MainActivity : Activity() {
         // ---- مربعات سريعة ----
         col.addView(
             tileRow(
-                T.tile(this, "🕘", "سجل المكالمات") { startActivity(Intent(this, LogActivity::class.java)) },
-                T.tile(this, "📞", "لوحة الأرقام") { startActivity(Intent(this, DialerActivity::class.java)) }
+                T.tile(this, R.drawable.ic_history, "سجل المكالمات") { startActivity(Intent(this, LogActivity::class.java)) },
+                T.tile(this, R.drawable.ic_dialpad, "لوحة الأرقام") { startActivity(Intent(this, DialerActivity::class.java)) }
             ),
             T.gap(this, 12)
         )
         col.addView(
             tileRow(
-                T.tile(this, "👤", "جهات الاتصال") { startActivity(Intent(this, ContactsActivity::class.java)) },
-                T.tile(this, "💰", "مصاريفي") { startActivity(Intent(this, BudgetActivity::class.java)) }
+                T.tile(this, R.drawable.ic_person, "جهات الاتصال") { startActivity(Intent(this, ContactsActivity::class.java)) },
+                T.tile(this, R.drawable.ic_wallet, "مصاريفي") { startActivity(Intent(this, BudgetActivity::class.java)) }
             ),
             T.gap(this, 10)
         )
@@ -164,12 +172,12 @@ class MainActivity : Activity() {
         // ---- قائمة ----
         val list = T.card(this)
         list.setPadding(dp(16), dp(4), dp(16), dp(4))
-        listRow(list, "⚙️", "الإعدادات", false) { startActivity(Intent(this, SettingsActivity::class.java)) }
-        listRow(list, "🧭", "مركز الإعداد والأذونات", false) { startActivity(Intent(this, SetupActivity::class.java)) }
-        listRow(list, "ℹ️", "كيف يعمل التطبيق", false) { showHow() }
-        listRow(list, "🔋", "نصائح التشغيل بالخلفية لهاتفك", false) { showOemHelp() }
-        listRow(list, "🛠", "تشخيص المشاكل", false) { showDiag() }
-        listRow(list, "🔒", "سياسة الخصوصية", true) { openUrl(privacyUrl) }
+        listRow(list, R.drawable.ic_tune, "الإعدادات", false) { startActivity(Intent(this, SettingsActivity::class.java)) }
+        listRow(list, R.drawable.ic_shield, "مركز الإعداد والأذونات", false) { startActivity(Intent(this, SetupActivity::class.java)) }
+        listRow(list, R.drawable.ic_info, "كيف يعمل التطبيق", false) { showHow() }
+        listRow(list, R.drawable.ic_battery, "نصائح التشغيل بالخلفية لهاتفك", false) { showOemHelp() }
+        listRow(list, R.drawable.ic_build, "تشخيص المشاكل", false) { showDiag() }
+        listRow(list, R.drawable.ic_lock, "سياسة الخصوصية", true) { openUrl(privacyUrl) }
         col.addView(list, T.gap(this, 12))
 
         // ---- تواصل مع المطوّر ----
@@ -334,7 +342,7 @@ class MainActivity : Activity() {
             (getSystemService(android.app.NotificationManager::class.java)?.canUseFullScreenIntent() ?: true)
         val ok = Phone.isDefault(this) && fsOk &&
             needed().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        statusPill.text = if (ok) "✅ كل شيء يعمل" else "⚠️ يحتاج إعداد"
+        statusPill.text = if (ok) "● كل شيء يعمل" else "● يحتاج إعداد"
         statusPill.setTextColor(if (ok) T.OK else T.WARN)
         statusPill.background = T.shape(this, if (ok) 0xFFE3F5EA.toInt() else 0xFFFEF3C7.toInt(), 18)
         setupBanner.visibility = if (ok) View.GONE else View.VISIBLE

@@ -124,6 +124,65 @@ object T {
         return l
     }
 
+    // أيقونة متجهة ملوّنة بحجم محدد
+    fun ic(c: Context, res: Int, color: Int, sizeDp: Int): android.graphics.drawable.Drawable? {
+        val d = c.getDrawable(res)?.mutate() ?: return null
+        d.setTint(color)
+        val s = dp(c, sizeDp)
+        d.setBounds(0, 0, s, s)
+        return d
+    }
+
+    fun iconView(c: Context, res: Int, color: Int, sizeDp: Int): android.widget.ImageView {
+        val v = android.widget.ImageView(c)
+        v.setImageResource(res)
+        v.imageTintList = ColorStateList.valueOf(color)
+        v.layoutParams = LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp))
+        return v
+    }
+
+    // أيقونة فوق النص (للأزرار الكبيرة)
+    fun iconTop(c: Context, v: TextView, res: Int, color: Int, sizeDp: Int = 22) {
+        v.setCompoundDrawablesRelative(null, ic(c, res, color, sizeDp), null, null)
+        v.compoundDrawablePadding = dp(c, 4)
+    }
+
+    // أيقونة بجانب النص
+    fun iconStart(c: Context, v: TextView, res: Int, color: Int, sizeDp: Int = 20) {
+        v.setCompoundDrawablesRelative(ic(c, res, color, sizeDp), null, null, null)
+        v.compoundDrawablePadding = dp(c, 8)
+    }
+
+    fun tile(c: Context, icon: Int, t: String, onClick: () -> Unit): LinearLayout {
+        val l = LinearLayout(c)
+        l.orientation = LinearLayout.VERTICAL
+        l.gravity = Gravity.CENTER
+        l.background = ripple(c, WHITE, 18, LINE)
+        l.elevation = dp(c, 1).toFloat()
+        l.setPadding(dp(c, 10), dp(c, 16), dp(c, 10), dp(c, 14))
+        l.isClickable = true
+        val bg = iconBox(c, icon)
+        l.addView(bg)
+        val tv = label(c, t, 13f, INK, true)
+        tv.gravity = Gravity.CENTER
+        tv.setPadding(0, dp(c, 8), 0, 0)
+        l.addView(tv)
+        l.setOnClickListener { onClick() }
+        return l
+    }
+
+    // دائرة فاتحة فيها أيقونة
+    fun iconBox(c: Context, icon: Int): android.widget.FrameLayout {
+        val f = android.widget.FrameLayout(c)
+        f.background = shape(c, TONAL, 14)
+        val iv = iconView(c, icon, TEAL, 24)
+        val lp = android.widget.FrameLayout.LayoutParams(dp(c, 24), dp(c, 24))
+        lp.gravity = Gravity.CENTER
+        f.addView(iv, lp)
+        f.layoutParams = LinearLayout.LayoutParams(dp(c, 46), dp(c, 46))
+        return f
+    }
+
     fun chip(c: Context, t: String, icon: Int, onClick: () -> Unit): TextView {
         val v = TextView(c)
         v.text = t

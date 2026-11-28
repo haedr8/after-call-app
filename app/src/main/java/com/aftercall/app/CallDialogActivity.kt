@@ -44,89 +44,166 @@ class CallDialogActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        root.setPadding(dp(16), dp(16), dp(16), dp(12))
-
-        val head = TextView(this)
-        head.text = when {
-            name.isNotBlank() -> name
-            number.isNotBlank() -> number
-            else -> "المكالمة"
-        }
-        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-        head.setTextColor(T.INK)
-        head.typeface = Typeface.DEFAULT_BOLD
-        head.gravity = Gravity.CENTER
-        root.addView(head)
+        root.setPadding(dp(18), dp(18), dp(18), dp(10))
 
         if (number.isNotBlank()) {
-            if (name.isNotBlank()) {
-                val sub = TextView(this)
-                sub.text = number
-                sub.textDirection = View.TEXT_DIRECTION_LTR
-                sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                sub.setTextColor(T.MUTED)
-                sub.gravity = Gravity.CENTER
-                root.addView(sub)
-            }
+            // ---- رأس: حرف أول + الاسم + الرقم المقسم ----
+            val head = LinearLayout(this)
+            head.orientation = LinearLayout.HORIZONTAL
+            head.gravity = Gravity.CENTER_VERTICAL
+            head.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            val av = TextView(this)
+            av.text = if (name.isNotBlank()) name.trim().take(1) else "#"
+            av.gravity = Gravity.CENTER
+            av.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            av.typeface = Typeface.DEFAULT_BOLD
+            av.setTextColor(T.TEAL)
+            av.background = T.shape(this, T.TONAL, 24)
+            head.addView(av, LinearLayout.LayoutParams(dp(48), dp(48)))
+            val htx = LinearLayout(this)
+            htx.orientation = LinearLayout.VERTICAL
+            htx.setPadding(dp(12), 0, dp(4), 0)
+            val title = T.label(this, if (name.isNotBlank()) name else Store.pretty(number), 20f, T.INK, true)
+            if (name.isBlank()) title.textDirection = View.TEXT_DIRECTION_LTR
+            title.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            title.maxLines = 1
+            htx.addView(title)
+            val sub = T.label(this, if (name.isNotBlank()) Store.pretty(number) else "رقم غير محفوظ", 14f, T.MUTED)
+            if (name.isNotBlank()) sub.textDirection = View.TEXT_DIRECTION_LTR
+            sub.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            htx.addView(sub)
+            head.addView(htx, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            root.addView(head)
+
             val nv = T.label(this, "", 14f, T.WARN, true)
-            nv.gravity = Gravity.CENTER
             nv.background = T.shape(this, 0xFFFEF3C7.toInt(), 12)
             nv.setPadding(dp(12), dp(8), dp(12), dp(8))
+            T.iconStart(this, nv, R.drawable.ic_note, T.WARN, 18)
             noteView = nv
-            root.addView(nv, T.gap(this, 8))
+            root.addView(nv, T.gap(this, 12))
             refreshNote()
 
-            addRow(root, Opt("📞 اتصال") { callBack() }, Opt("📲 اتصال واتساب") { waCall() })
-            val t = Store.templates(this)
-            var i = 0
-            while (i < t.size) {
-                val a = t[i]
-                val b = if (i + 1 < t.size) t[i + 1] else null
-                addRow(
-                    root,
-                    Opt(a.label) { openWhatsApp(a.text) },
-                    if (b != null) Opt(b.label) { openWhatsApp(b.text) } else null
-                )
-                i += 2
-            }
-            addRow(root, Opt("📍 موقعي", true) { sendLocation() }, Opt("📝 ملاحظة", true) { editNote() })
-            if (name.isBlank()) {
-                addRow(root, Opt("💾 حفظ بجهات الاتصال", true) { saveContact() }, Opt("✉️ SMS", true) { openSms() })
-                addRow(root, Opt("إلغاء", true) { finish() }, null)
-            } else {
-                addRow(root, Opt("✉️ SMS", true) { openSms() }, Opt("إلغاء", true) { finish() })
-            }
+            // ---- الإجراءان الأساسيان ----
+            val main = LinearLayout(this)
+            main.orientation = LinearLayout.HORIZONTAL
+            main.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            main.addView(bigBtn("اتصال", R.drawable.ic_call, T.TEAL) { callBack() }, bigLp())
+            main.addView(bigBtn("اتصال واتساب", R.drawable.ic_call, WA_GREEN) { waCall() }, bigLp())
+            root.addView(main, T.gap(this, 14))
+
+            // ---- رسائل واتساب الجاهزة ----
+            root.addView(T.label(this, "رسالة واتساب جاهزة", 13f, T.MUTED, true), T.gap(this, 16))
+            addTemplates(root)
+
+            // ---- أدوات ثانوية ----
+            val tools = LinearLayout(this)
+            tools.orientation = LinearLayout.HORIZONTAL
+            tools.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            tools.addView(smallBtn("موقعي", R.drawable.ic_location) { sendLocation() }, smallLp())
+            tools.addView(smallBtn("ملاحظة", R.drawable.ic_note) { editNote() }, smallLp())
+            tools.addView(smallBtn("SMS", R.drawable.ic_sms) { openSms() }, smallLp())
+            if (name.isBlank()) tools.addView(smallBtn("حفظ", R.drawable.ic_person_add) { saveContact() }, smallLp())
+            root.addView(tools, T.gap(this, 12))
         } else {
+            root.addView(T.label(this, "رسالة واتساب", 20f, T.INK, true))
             val msg = T.label(
-                this, "اختر رسالة لفتح واتساب، أو حدّد الرقم أولاً لإرسالها له مباشرة.",
+                this, "اختر رسالة لفتح واتساب، أو حدّد الرقم أولًا لإرسالها له مباشرة.",
                 14f, T.MUTED
             )
-            msg.gravity = Gravity.CENTER
-            msg.setPadding(0, dp(8), 0, dp(8))
-            root.addView(msg)
-            val t = Store.templates(this)
-            var i = 0
-            while (i < t.size) {
-                val a = t[i]
-                val b = if (i + 1 < t.size) t[i + 1] else null
-                addRow(
-                    root,
-                    Opt(a.label) { openWhatsApp(a.text) },
-                    if (b != null) Opt(b.label) { openWhatsApp(b.text) } else null
-                )
-                i += 2
-            }
-            addRow(root, Opt("🔢 أدخل الرقم", true) { askNumber() }, Opt("👤 جهات الاتصال", true) { pickContact() })
-            addRow(root, Opt("📍 موقعي", true) { sendLocation() }, Opt("📞 افتح الاتصال", true) { callBack() })
-            addRow(root, Opt("إلغاء", true) { finish() }, null)
+            root.addView(msg, T.gap(this, 4))
+            root.addView(T.label(this, "رسالة واتساب جاهزة", 13f, T.MUTED, true), T.gap(this, 14))
+            addTemplates(root)
+            val tools = LinearLayout(this)
+            tools.orientation = LinearLayout.HORIZONTAL
+            tools.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            tools.addView(smallBtn("أدخل الرقم", R.drawable.ic_dialpad) { askNumber() }, smallLp())
+            tools.addView(smallBtn("جهات الاتصال", R.drawable.ic_person) { pickContact() }, smallLp())
+            tools.addView(smallBtn("موقعي", R.drawable.ic_location) { sendLocation() }, smallLp())
+            tools.addView(smallBtn("الاتصال", R.drawable.ic_call) { callBack() }, smallLp())
+            root.addView(tools, T.gap(this, 12))
         }
+
+        // ---- إغلاق ----
+        val close = TextView(this)
+        close.text = "إغلاق"
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        close.setTextColor(T.MUTED)
+        close.typeface = Typeface.DEFAULT_BOLD
+        close.gravity = Gravity.CENTER
+        close.setPadding(0, dp(12), 0, dp(12))
+        close.background = T.ripple(this, T.WHITE, 14)
+        close.setOnClickListener { finish() }
+        root.addView(close, T.gap(this, 6))
 
         val sv = ScrollView(this)
         sv.addView(root)
         setContentView(sv)
+        window.setBackgroundDrawable(T.shape(this, T.WHITE, 24))
         val sw = resources.displayMetrics.widthPixels
-        window.setLayout(minOf((sw * 0.96f).toInt(), dp(480)), ViewGroup.LayoutParams.WRAP_CONTENT)
+        window.setLayout(minOf((sw * 0.94f).toInt(), dp(460)), ViewGroup.LayoutParams.WRAP_CONTENT)
         setFinishOnTouchOutside(true)
+    }
+
+    private val WA_GREEN = 0xFF1FA67A.toInt()
+
+    private fun bigLp(): LinearLayout.LayoutParams {
+        val p = LinearLayout.LayoutParams(0, dp(76), 1f)
+        p.setMargins(dp(4), 0, dp(4), 0)
+        return p
+    }
+
+    private fun smallLp(): LinearLayout.LayoutParams {
+        val p = LinearLayout.LayoutParams(0, dp(64), 1f)
+        p.setMargins(dp(3), 0, dp(3), 0)
+        return p
+    }
+
+    // زر كبير ممتلئ بأيقونة فوق النص
+    private fun bigBtn(t: String, icon: Int, color: Int, onClick: () -> Unit): TextView {
+        val b = TextView(this)
+        b.text = t
+        b.gravity = Gravity.CENTER
+        b.setTextColor(T.WHITE)
+        b.typeface = Typeface.DEFAULT_BOLD
+        b.maxLines = 1
+        b.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP)
+        b.background = T.ripple(this, color, 18)
+        b.setPadding(dp(6), dp(10), dp(6), dp(8))
+        T.iconTop(this, b, icon, T.WHITE, 24)
+        b.isClickable = true
+        b.setOnClickListener { onClick() }
+        return b
+    }
+
+    // زر صغير بإطار وأيقونة فوق النص
+    private fun smallBtn(t: String, icon: Int, onClick: () -> Unit): TextView {
+        val b = TextView(this)
+        b.text = t
+        b.gravity = Gravity.CENTER
+        b.setTextColor(T.TEAL)
+        b.maxLines = 1
+        b.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+        b.background = T.ripple(this, T.WHITE, 14, T.LINE)
+        b.setPadding(dp(4), dp(8), dp(4), dp(6))
+        T.iconTop(this, b, icon, T.TEAL, 20)
+        b.isClickable = true
+        b.setOnClickListener { onClick() }
+        return b
+    }
+
+    private fun addTemplates(root: LinearLayout) {
+        val t = Store.templates(this)
+        var i = 0
+        while (i < t.size) {
+            val a = t[i]
+            val b = if (i + 1 < t.size) t[i + 1] else null
+            addRow(
+                root,
+                Opt(a.label) { openWhatsApp(a.text) },
+                if (b != null) Opt(b.label) { openWhatsApp(b.text) } else null
+            )
+            i += 2
+        }
     }
 
     private fun askNumber() {
@@ -190,7 +267,7 @@ class CallDialogActivity : Activity() {
 
     private fun refreshNote() {
         val n = Store.getNote(this, number)
-        noteView?.text = if (n.isBlank()) "" else "📝 $n"
+        noteView?.text = n
         noteView?.visibility = if (n.isBlank()) View.GONE else View.VISIBLE
     }
 
@@ -226,8 +303,8 @@ class CallDialogActivity : Activity() {
         row.orientation = LinearLayout.HORIZONTAL
         row.layoutDirection = View.LAYOUT_DIRECTION_RTL
         fun lp(): LinearLayout.LayoutParams {
-            val p = LinearLayout.LayoutParams(0, dp(52), 1f)
-            p.setMargins(dp(4), dp(4), dp(4), dp(4))
+            val p = LinearLayout.LayoutParams(0, dp(50), 1f)
+            p.setMargins(dp(4), dp(3), dp(4), dp(3))
             return p
         }
         row.addView(makeBtn(a), lp())
@@ -254,7 +331,7 @@ class CallDialogActivity : Activity() {
 
     private fun shareLoc(l: Location) {
         openWhatsApp(
-            "سلام عليكم، موقعي الحالي:\nhttps://maps.google.com/?q=" + l.latitude + "," + l.longitude
+            "السلام عليكم، هذا موقعي الحالي:\nhttps://maps.google.com/?q=" + l.latitude + "," + l.longitude
         )
     }
 

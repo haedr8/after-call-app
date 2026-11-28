@@ -31,7 +31,7 @@ class LogActivity : Activity() {
         col.layoutDirection = View.LAYOUT_DIRECTION_RTL
         col.setPadding(dp(12), dp(12), dp(12), dp(12))
         Ui.fit(col, dp(12), dp(12))
-        val title = T.label(this, "🕘 سجل المكالمات", 22f, T.INK, true)
+        val title = T.label(this, "سجل المكالمات", 22f, T.INK, true)
         title.gravity = Gravity.CENTER
         col.addView(title, T.gap(this, 4))
 
@@ -77,25 +77,43 @@ class LogActivity : Activity() {
     }
 
     private fun row(col: LinearLayout, number: String, name: String, type: Int, date: Long, dur: Long) {
-        val (icon, color) = when (type) {
-            CallLog.Calls.INCOMING_TYPE -> "↙️" to T.OK
-            CallLog.Calls.OUTGOING_TYPE -> "↗️" to T.TEAL
-            CallLog.Calls.MISSED_TYPE -> "❌" to 0xFFD32F2F.toInt()
-            CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE -> "🚫" to T.MUTED
-            else -> "📞" to T.MUTED
+        val (arrow, color, kind) = when (type) {
+            CallLog.Calls.INCOMING_TYPE -> Triple("↙", T.OK, "واردة")
+            CallLog.Calls.OUTGOING_TYPE -> Triple("↗", T.TEAL, "صادرة")
+            CallLog.Calls.MISSED_TYPE -> Triple("↙", 0xFFD32F2F.toInt(), "فائتة")
+            CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE -> Triple("⊘", T.MUTED, "مرفوضة")
+            else -> Triple("•", T.MUTED, "")
         }
         val box = T.card(this)
+        box.setPadding(dp(14), dp(10), dp(14), dp(10))
+        val line = LinearLayout(this)
+        line.orientation = LinearLayout.HORIZONTAL
+        line.gravity = Gravity.CENTER_VERTICAL
+        line.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val a = T.label(this, arrow, 20f, color, true)
+        a.gravity = Gravity.CENTER
+        a.background = T.shape(this, T.TONAL, 20)
+        line.addView(a, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val txt = LinearLayout(this)
+        txt.orientation = LinearLayout.VERTICAL
+        txt.setPadding(dp(12), 0, 0, 0)
+        val missed = type == CallLog.Calls.MISSED_TYPE
         val l1 = T.label(
-            this, icon + " " + (if (name.isNotBlank()) name else if (number.isBlank()) "رقم مخفي" else number),
-            16f, color, true
+            this, if (name.isNotBlank()) name else if (number.isBlank()) "رقم مخفي" else Store.pretty(number),
+            16f, if (missed) color else T.INK, true
         )
-        box.addView(l1)
-        val sub = (if (name.isNotBlank()) number + "  •  " else "") +
+        if (name.isBlank()) l1.textDirection = View.TEXT_DIRECTION_LTR
+        l1.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        txt.addView(l1)
+        val sub = (if (name.isNotBlank()) Store.pretty(number) + "  •  " else "") + kind + "  •  " +
             DateUtils.getRelativeTimeSpanString(date, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) +
             (if (dur > 0) "  •  " + dur / 60 + ":" + String.format(java.util.Locale.US, "%02d", dur % 60) else "")
         val l2 = T.label(this, sub, 13f, T.MUTED)
-        l2.textDirection = View.TEXT_DIRECTION_LTR
-        box.addView(l2)
+        l2.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        txt.addView(l2)
+        line.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(line)
+        box.isClickable = true
         box.setOnClickListener {
             if (number.isNotBlank()) {
                 startActivity(
@@ -104,13 +122,13 @@ class LogActivity : Activity() {
                 )
             }
         }
-        col.addView(box, T.gap(this, 8))
+        col.addView(box, T.gap(this, 6))
     }
 
     private fun options(number: String, name: String) {
         AlertDialog.Builder(this)
             .setTitle(if (name.isNotBlank()) name else number)
-            .setItems(arrayOf("📞 اتصال", "💬 رسائل واتساب الجاهزة", "✉️ SMS")) { _, w ->
+            .setItems(arrayOf("اتصال", "رسائل واتساب الجاهزة", "SMS")) { _, w ->
                 when (w) {
                     0 -> Phone.place(this, number)
                     1 -> startActivity(
