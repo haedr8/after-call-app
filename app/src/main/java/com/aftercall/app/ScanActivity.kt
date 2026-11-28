@@ -53,13 +53,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 // ماسح أرقام الهواتف بالكاميرا:
-// - ML Kit للأرقام اللاتينية (كل إطار) + Tesseract للأرقام العربية (٠٧٧…) كل نحو 0.7 ثانية
+// - ML Kit للأرقام اللاتينية (كل إطار) + قارئ أرقام عربي محلي (٠٧٧…) كل نحو 0.7 ثانية
 // - القراءة داخل الإطار الإرشادي فقط، والصور لا تُحفظ ولا تُرسل
 // - بعد التأكد (قراءتان متطابقتان) تظهر شاشة مراجعة: اتصال / واتساب / نسخ / خيارات
 class ScanActivity : ComponentActivity() {
 
     private val mlk = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    @Volatile private var arabic: ArabicOcr? = null
+    @Volatile private var arabic: DigitOcr? = null
     private val camExec = Executors.newSingleThreadExecutor()
     private val tessExec = Executors.newSingleThreadExecutor()
     private val tessBusy = AtomicBoolean(false)
@@ -113,9 +113,7 @@ class ScanActivity : ComponentActivity() {
 
         // تحميل محرك الأرقام العربية بالخلفية
         tessExec.execute {
-            val a = ArabicOcr(applicationContext)
-            a.open()
-            arabic = a
+            arabic = DigitOcr(applicationContext)
         }
 
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) start()
@@ -360,7 +358,7 @@ class ScanActivity : ComponentActivity() {
         lastTess = now
         tessExec.execute {
             try {
-                val txt = ar.read(bmp)
+                val txt = ar.read(bmp).joinToString("\n")
                 val nums = PhoneScan.findAll(applicationContext, txt)
                 ui.post {
                     if (nums.isEmpty() && !done) {
@@ -464,7 +462,7 @@ class ScanActivity : ComponentActivity() {
             return
         }
         val found = LinkedHashSet<String>()
-        // اللاتيني (ML Kit) ثم العربي (Tesseract) على الصورة كاملة
+        // اللاتيني (ML Kit) ثم العربي (قارئ الأرقام العربية) على الصورة كاملة
         try {
             val t = com.google.android.gms.tasks.Tasks.await(mlk.process(InputImage.fromBitmap(bmp, 0)))
             found.addAll(PhoneScan.findAll(applicationContext, t.text))
@@ -473,7 +471,7 @@ class ScanActivity : ComponentActivity() {
         val ar = arabic
         if (ar != null && ar.ready) {
             try {
-                found.addAll(PhoneScan.findAll(applicationContext, ar.read(bmp)))
+                found.addAll(PhoneScan.findAll(applicationContext, ar.read(bmp).joinToString("\n")))
             } catch (e: Throwable) {
             }
         }
@@ -500,7 +498,6 @@ class ScanActivity : ComponentActivity() {
         } catch (e: Exception) {
         }
         camExec.shutdown()
-        tessExec.execute { arabic?.close() }
         tessExec.shutdown()
     }
 
