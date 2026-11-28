@@ -13,8 +13,10 @@
 | USE_FULL_SCREEN_INTENT | عرض شاشة المكالمة الواردة (استخدام أساسي لتطبيق اتصال) |
 | POST_NOTIFICATIONS, WAKE_LOCK | إشعار المكالمة وإطفاء الشاشة قرب الأذن |
 | ACCESS_COARSE/FINE_LOCATION | عند ضغط «موقعي» فقط |
+| CAMERA | عند فتح «مسح رقم من ورقة» فقط؛ القراءة على الجهاز ولا تُحفظ الصور ولا تُرسل |
+| VIBRATE | اهتزاز خفيف عند التقاط الرقم |
 
-لا يوجد: INTERNET, SMS, CAMERA, SYSTEM_ALERT_WINDOW, REQUEST_INSTALL_PACKAGES, قراءة الرسائل.
+لا يوجد: INTERNET, SMS, SYSTEM_ALERT_WINDOW, REQUEST_INSTALL_PACKAGES, قراءة الرسائل.
 
 ## Permissions Declaration Form (Call Log)
 - اختر: **Default Phone handler**.
