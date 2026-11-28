@@ -56,9 +56,12 @@ class DigitNet(
 // قراءة أرقام الهاتف المكتوبة بالأرقام العربية من صورة رمادية: تقطيع الأشكال ثم تصنيف كل شكل.
 // كود نقي بدون أندرويد حتى يُختبر على JVM.
 object DigitCore {
-    private class Comp(val x: Int, val y: Int, val w: Int, val h: Int, val id: Int)
+    private class Comp(val x: Int, val y: Int, val w: Int, val h: Int, val id: Int, val area: Int)
     private class Dg(val x: Int, val y: Int, val w: Int, val h: Int, val k: Int)
-    private class Row(var cy: Double, var h: Double, val items: ArrayList<Dg>)
+    private class Row(val items: ArrayList<Dg>) {
+        var cy = 0.0
+        var h = 0.0
+    }
     private class Item(val x: Int, val w: Int, val c: Char, val cy: Double)
     private class Sub(val ox: Int, val m: ByteArray, val w: Int, val h: Int)
 
@@ -129,7 +132,7 @@ object DigitCore {
                     }
                 }
             }
-            if (area >= 12) comps.add(Comp(minX, minY, maxX - minX + 1, maxY - minY + 1, id))
+            if (area >= 6) comps.add(Comp(minX, minY, maxX - minX + 1, maxY - minY + 1, id, area))
         }
         return comps
     }
@@ -157,41 +160,59 @@ object DigitCore {
         return out
     }
 
-    // الأرقام الملتصقة (مثل ٧٧) تُقسم عند أضعف عمود
-    private fun split(mk: ByteArray, w: Int, h: Int, ox: Int, depth: Int): List<Sub> {
-        if (w > 1.3 * h && depth < 3 && w >= 8) {
-            val cs = IntArray(w)
-            for (y in 0 until h) for (x in 0 until w) cs[x] += mk[y * w + x]
-            val a = (w * 0.35).toInt()
-            val b = minOf(w, maxOf(a + 1, (w * 0.65).toInt() + 1))
-            var c = a
-            for (x in a until b) if (cs[x] < cs[c]) c = x
-            val out = ArrayList<Sub>()
-            for (part in 0..1) {
-                val from = if (part == 0) 0 else c
-                val to = if (part == 0) c else w
-                var first = -1
-                var last = -1
-                for (x in from until to) {
-                    var any = false
-                    for (y in 0 until h) if (mk[y * w + x].toInt() != 0) {
-                        any = true
-                        break
-                    }
-                    if (any) {
-                        if (first < 0) first = x
-                        last = x
-                    }
-                }
-                if (first < 0) continue
-                val sw = last - first + 1
-                val sub = ByteArray(sw * h)
-                for (y in 0 until h) for (x in 0 until sw) sub[y * sw + x] = mk[y * w + first + x]
-                out.addAll(split(sub, sw, h, ox + first, depth + 1))
+    private fun trim(mk: ByteArray, w: Int, h: Int, from: Int, to: Int): Sub? {
+        var first = -1
+        var last = -1
+        for (x in from until to) {
+            var any = false
+            for (y in 0 until h) if (mk[y * w + x].toInt() != 0) {
+                any = true
+                break
             }
-            return out
+            if (any) {
+                if (first < 0) first = x
+                last = x
+            }
         }
-        return listOf(Sub(ox, mk, w, h))
+        if (first < 0) return null
+        val sw = last - first + 1
+        val sub = ByteArray(sw * h)
+        for (y in 0 until h) for (x in 0 until sw) sub[y * sw + x] = mk[y * w + first + x]
+        return Sub(first, sub, sw, h)
+    }
+
+    // الأرقام الملتصقة (مثل ٧٧ أو ٣٣): نقطع من اليسار عند الموضع الذي يعطي أوضح رقم وأضعف عمود
+    private fun split(mk: ByteArray, w: Int, h: Int, net: DigitNet): List<Sub> {
+        if (w <= 1.15 * h || w < 8) return listOf(Sub(0, mk, w, h))
+        val cs = FloatArray(w)
+        for (y in 0 until h) for (x in 0 until w) cs[x] += mk[y * w + x]
+        var cmax = 0f
+        for (v in cs) if (v > cmax) cmax = v
+        val out = ArrayList<Sub>()
+        var start = 0
+        while (w - start > 1.15 * h && out.size < 8) {
+            val lo = start + maxOf(2, (0.2 * h).toInt())
+            val hi = minOf(w - 2, start + (1.05 * h).toInt())
+            var bestSc = 0.0
+            var bestC = -1
+            var bestSub: Sub? = null
+            for (c in lo..hi) {
+                val sub = trim(mk, w, h, start, c) ?: continue
+                val r = net.classify(feat(sub.m, sub.w, sub.h))
+                val sc = (if (r.k > 0) r.p.toDouble() else 0.0) - 0.5 * cs[c] / cmax
+                if (bestSub == null || sc > bestSc) {
+                    bestSc = sc
+                    bestC = c
+                    bestSub = sub
+                }
+            }
+            if (bestSub == null || bestSc < 0.3) break
+            out.add(bestSub)
+            start = bestC
+            while (start < w && cs[start] == 0f) start++
+        }
+        trim(mk, w, h, start, w)?.let { out.add(it) }
+        return out
     }
 
     private fun median(v: List<Int>): Double {
@@ -208,37 +229,47 @@ object DigitCore {
         val all = components(m, w, h, labels)
         val comps = ArrayList<Comp>()
         for (cp in all) {
-            if (cp.h < 8 || cp.h > h * 0.95 || cp.w > h) continue
+            if (cp.h < 3 || cp.h > h * 0.95 || cp.w > h) continue
             if (cp.x <= 0 || cp.y <= 0 || cp.x + cp.w >= w || cp.y + cp.h >= h) continue
             comps.add(cp)
         }
         val digs = ArrayList<Dg>()
         for (cp in comps) {
+            if (cp.h < 8) continue
             val mk = ByteArray(cp.w * cp.h)
             for (y in 0 until cp.h) for (x in 0 until cp.w) {
                 if (labels[(cp.y + y) * w + cp.x + x] == cp.id) mk[y * cp.w + x] = 1
             }
-            for (s in split(mk, cp.w, cp.h, 0, 0)) {
+            for (s in split(mk, cp.w, cp.h, net)) {
                 val r = net.classify(feat(s.m, s.w, s.h))
                 if (r.k > 0 && r.p >= 0.55f && s.h >= 0.5 * s.w) digs.add(Dg(cp.x + s.ox, cp.y, s.w, cp.h, r.k))
             }
         }
         if (digs.isEmpty()) return emptyList()
-        val sorted = digs.sortedBy { it.y + it.h / 2.0 }
+        // تجميع الأسطر من اليسار لليمين (يتحمّل ميلان السطر)
+        val sorted = digs.sortedWith(compareBy<Dg>({ it.x }, { it.y }))
         val rows = ArrayList<Row>()
         for (d in sorted) {
             val cy = d.y + d.h / 2.0
-            var placed = false
+            var best: Row? = null
+            var bestD = 0.0
             for (r in rows) {
-                if (Math.abs(r.cy - cy) < 0.5 * r.h) {
-                    r.items.add(d)
-                    r.cy = r.items.sumOf { it.y + it.h / 2.0 } / r.items.size
-                    r.h = median(r.items.map { it.h })
-                    placed = true
-                    break
+                val l = r.items[r.items.size - 1]
+                val lcy = l.y + l.h / 2.0
+                val hh = maxOf(l.h, d.h).toDouble()
+                val dd = Math.abs(lcy - cy)
+                if (dd < 0.5 * hh && d.x - (l.x + l.w) < 3 * hh) {
+                    if (best == null || dd < bestD) {
+                        best = r
+                        bestD = dd
+                    }
                 }
             }
-            if (!placed) rows.add(Row(cy, d.h.toDouble(), arrayListOf(d)))
+            if (best != null) best.items.add(d) else rows.add(Row(arrayListOf(d)))
+        }
+        for (r in rows) {
+            r.h = median(r.items.map { it.h })
+            r.cy = r.items.sumOf { it.y + it.h / 2.0 } / r.items.size
         }
         val out = ArrayList<String>()
         for (r in rows) {
@@ -247,14 +278,29 @@ object DigitCore {
             for (d in r.items) {
                 if (d.h >= 0.6 * rh && d.h <= 1.5 * rh) items.add(Item(d.x, d.w, '0' + d.k, d.y + d.h / 2.0))
             }
-            // الصفر العربي «٠» نقطة صغيرة على خط الأرقام
-            for (cp in comps) {
-                val cy = cp.y + cp.h / 2.0
-                if (cp.h >= 0.12 * rh && cp.h <= 0.6 * rh && cp.w >= 0.12 * rh && cp.w <= 0.7 * rh &&
-                    Math.abs(cy - r.cy) < 0.5 * rh && cy > r.cy - 0.1 * rh
-                ) {
-                    val dup = items.any { Math.abs(it.x - cp.x) < cp.w && Math.abs(it.cy - cy) < cp.h }
-                    if (!dup) items.add(Item(cp.x, cp.w, '0', cy))
+            // الصفر العربي «٠» نقطة صغيرة بين الأرقام (مرّتان حتى تُلتقط النقاط المتتالية مثل ٠٠)
+            for (pass in 0..1) {
+                for (cp in comps) {
+                    if (items.isEmpty()) break
+                    val cy = cp.y + cp.h / 2.0
+                    var near = items[0]
+                    var ng = Int.MAX_VALUE
+                    for (it in items) {
+                        val g = maxOf(it.x - (cp.x + cp.w), cp.x - (it.x + it.w), 0)
+                        if (g < ng) {
+                            ng = g
+                            near = it
+                        }
+                    }
+                    val fill = cp.area.toDouble() / (cp.w * cp.h)
+                    val asp = cp.w.toDouble() / cp.h
+                    if (cp.h >= 0.08 * rh && cp.h <= 0.6 * rh && cp.w >= 0.08 * rh && cp.w <= 0.7 * rh &&
+                        Math.abs(cy - near.cy) < 0.45 * rh && cy > near.cy - 0.25 * rh && ng <= 0.8 * rh &&
+                        fill >= 0.45 && asp >= 0.4 && asp <= 2.5
+                    ) {
+                        val dup = items.any { Math.abs(it.x - cp.x) < cp.w && Math.abs(it.cy - cy) < cp.h }
+                        if (!dup) items.add(Item(cp.x, cp.w, '0', cy))
+                    }
                 }
             }
             items.sortWith(compareBy<Item>({ it.x }, { it.w }, { it.c }))

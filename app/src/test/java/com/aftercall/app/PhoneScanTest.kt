@@ -37,4 +37,10 @@ class PhoneScanTest {
     fun dotAsArabicZero() {
         assertEquals(listOf("07702491497"), PhoneScan.findAll(null, ".٧٧.٢٤٩١٤٩٧"))
     }
+
+    @Test fun lostCountryCodeDigits() = assertEquals(listOf("07701234567"), f("64 770 123 4567"))
+    @Test fun countryCodeWithLostZero() = assertEquals(listOf("07701234567"), f("0964 770 123 4567"))
+    @Test fun reversedGroups() = assertEquals(listOf("07712384075"), f("4075 238 0771"))
+    @Test fun plainTenDigits() = assertEquals(listOf("07712384075"), f("7712384075"))
+    @Test fun arabicTenDigits() = assertEquals(listOf("07712384075"), f("٧٧١٢٣٨٤٠٧٥"))
 }

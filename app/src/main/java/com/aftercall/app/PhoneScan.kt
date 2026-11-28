@@ -47,9 +47,16 @@ object PhoneScan {
         val d = d0
         if (d.length == 11 && d.startsWith("0") && iq.matches(d.drop(1))) return d
         if (d.length == 10 && !plus && iq.matches(d)) return "0$d"
-        if (d.startsWith("964")) {
-            val rest = d.drop(3).removePrefix("0")
+        val e = if (d.startsWith("0964")) d.drop(1) else d
+        if (e.startsWith("964")) {
+            val rest = e.drop(3).removePrefix("0")
             if (iq.matches(rest)) return "0$rest"
+        }
+        // جزء من مفتاح الدولة ضاع بالقراءة (مثل 64 7XXXXXXXXX): نقبل إذا البقية رقم عراقي كامل
+        if (!plus && d.length in 11..15) {
+            val tail = d.takeLast(10)
+            val pre = d.dropLast(10)
+            if (iq.matches(tail) && ("00964".endsWith(pre) || "009640".endsWith(pre))) return "0$tail"
         }
         return null
     }
@@ -61,8 +68,6 @@ object PhoneScan {
         if (d.startsWith("00")) d = d.drop(2)
         if (d.length < 8 || d.length > 15) return null
         iraqi(d, plus)?.let { return it }
-        // قراءة معكوسة (الأرقام العربية أحيانًا تُقرأ من اليمين): نقبلها فقط إذا صارت رقمًا عراقيًا صحيحًا
-        iraqi(d.reversed(), false)?.let { if (!plus) return it }
         // رقم دولي بمفتاح صريح: تحقق بالمكتبة
         if (plus && !d.startsWith("964")) {
             val u = util(ctx)
@@ -88,6 +93,9 @@ object PhoneScan {
             for (m in cand.findAll(ln)) {
                 val n = norm(ctx, m.value)
                 if (n != null) out.add(n)
+                // مجموعات مقلوبة الترتيب (رقم بمسافات داخل نص عربي): نجرّب عكس ترتيب المجموعات
+                val groups = m.value.trim().split(Regex("""\s+"""))
+                if (n == null && groups.size > 1) norm(ctx, groups.reversed().joinToString(""))?.let { out.add(it) }
             }
         }
         // الصفر العربي «٠» يظهر في بعض الخطوط نقطة صغيرة فيقرؤها OCR نقطة.
