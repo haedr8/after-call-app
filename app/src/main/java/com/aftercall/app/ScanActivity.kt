@@ -2,8 +2,6 @@ package com.aftercall.app
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -69,7 +67,6 @@ class ScanActivity : ComponentActivity() {
     @Volatile private var done = false
     @Volatile private var manual = false
     private val hits = LinkedHashMap<String, Int>() // للخيط الرئيسي فقط
-    private var selected: String? = null
 
     private var camera: Camera? = null
     private var torch = false
@@ -187,32 +184,6 @@ class ScanActivity : ComponentActivity() {
         )
     }
 
-    private fun act(f: (String) -> Unit) {
-        val n = selected ?: return
-        f(n)
-    }
-
-    private fun copy(n: String) {
-        try {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("رقم", n))
-            Toast.makeText(this, "تم نسخ الرقم", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-        }
-    }
-
-    private fun openWa(n: String) {
-        try {
-            startActivity(Store.waIntent(this, n, "", Store.waPackage(this)))
-        } catch (e: Exception) {
-            try {
-                startActivity(Store.waIntent(this, n, "", null))
-            } catch (e2: Exception) {
-                Toast.makeText(this, "واتساب غير موجود", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
     private fun options(n: String) {
         startActivity(Intent(this, CallDialogActivity::class.java).putExtra("number", n).putExtra("name", ""))
         finish()
@@ -220,7 +191,6 @@ class ScanActivity : ComponentActivity() {
 
     private fun rescan() {
         hits.clear()
-        selected = null
         manual = false
         done = false
         renderScan()
@@ -238,9 +208,6 @@ class ScanActivity : ComponentActivity() {
                 Grant.afterResult(this, arrayOf(Manifest.permission.CAMERA))
                 finish()
             }
-        }
-        if (requestCode == 41 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
-            selected?.let { if (Phone.place(this, it)) finish() }
         }
     }
 

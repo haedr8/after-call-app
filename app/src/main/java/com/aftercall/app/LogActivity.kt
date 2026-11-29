@@ -42,7 +42,9 @@ class LogActivity : Activity() {
         override fun getCount() = items.size
         override fun getItem(p: Int) = items[p]
         override fun getItemId(p: Int) = items[p].id
-        override fun getView(p: Int, convert: View?, parent: ViewGroup?): View = row(items[p])
+        // إعادة استخدام الصفوف أثناء التمرير حتى يبقى السجل سلساً
+        override fun getView(p: Int, convert: View?, parent: ViewGroup?): View =
+            if (convert != null) bind(convert, items[p]) else row(items[p])
     }
 
     override fun onCreate(b: Bundle?) {
@@ -132,45 +134,62 @@ class LogActivity : Activity() {
         }.start()
     }
 
+    private fun kind(e: Entry): Triple<String, Int, String> = when (e.type) {
+        CallLog.Calls.INCOMING_TYPE -> Triple("\u2199", T.OK, "واردة")
+        CallLog.Calls.OUTGOING_TYPE -> Triple("\u2197", T.TEAL, "صادرة")
+        CallLog.Calls.MISSED_TYPE -> Triple("\u2199", 0xFFD32F2F.toInt(), "فائتة")
+        CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE -> Triple("\u2298", T.MUTED, "مرفوضة")
+        else -> Triple("\u2022", T.MUTED, "")
+    }
+
+    // يبني صفاً جديداً فارغاً (البنية فقط)، ثم bind يملؤه ببيانات المكالمة
     private fun row(e: Entry): View {
-        val (arrow, color, kind) = when (e.type) {
-            CallLog.Calls.INCOMING_TYPE -> Triple("↙", T.OK, "واردة")
-            CallLog.Calls.OUTGOING_TYPE -> Triple("↗", T.TEAL, "صادرة")
-            CallLog.Calls.MISSED_TYPE -> Triple("↙", 0xFFD32F2F.toInt(), "فائتة")
-            CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE -> Triple("⊘", T.MUTED, "مرفوضة")
-            else -> Triple("•", T.MUTED, "")
-        }
         val box = T.card(this)
         box.setPadding(dp(14), dp(10), dp(14), dp(10))
         val line = LinearLayout(this)
         line.orientation = LinearLayout.HORIZONTAL
         line.gravity = Gravity.CENTER_VERTICAL
         line.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val a = T.label(this, arrow, 20f, color, true)
+        val a = T.label(this, "", 20f, T.MUTED, true)
         a.gravity = Gravity.CENTER
         a.background = T.shape(this, T.TONAL, 20)
         line.addView(a, LinearLayout.LayoutParams(dp(40), dp(40)))
         val txt = LinearLayout(this)
         txt.orientation = LinearLayout.VERTICAL
         txt.setPadding(dp(12), 0, 0, 0)
-        val missed = e.type == CallLog.Calls.MISSED_TYPE
-        val l1 = T.label(
-            this,
-            if (e.name.isNotBlank()) e.name else if (e.number.isBlank()) "رقم مخفي" else Store.prettyLtr(e.number),
-            16f, if (missed) color else T.INK, true
-        )
-        if (e.name.isBlank()) l1.textDirection = View.TEXT_DIRECTION_LTR
+        val l1 = T.label(this, "", 16f, T.INK, true)
         l1.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         txt.addView(l1)
-        val sub = (if (e.name.isNotBlank()) Store.prettyLtr(e.number) + "  •  " else "") + kind + "  •  " +
-            DateUtils.getRelativeTimeSpanString(e.date, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) +
-            (if (e.dur > 0) "  •  " + e.dur / 60 + ":" + String.format(java.util.Locale.US, "%02d", e.dur % 60) else "")
-        val l2 = T.label(this, sub, 13f, T.MUTED)
+        val l2 = T.label(this, "", 13f, T.MUTED)
         l2.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         txt.addView(l2)
         line.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(line)
         box.isClickable = true
+        val wrap = FrameLayout(this)
+        wrap.setPadding(0, dp(3), 0, dp(3))
+        wrap.addView(box)
+        return bind(wrap, e)
+    }
+
+    private fun bind(v: View, e: Entry): View {
+        val box = (v as FrameLayout).getChildAt(0) as LinearLayout
+        val line = box.getChildAt(0) as LinearLayout
+        val a = line.getChildAt(0) as TextView
+        val txt = line.getChildAt(1) as LinearLayout
+        val l1 = txt.getChildAt(0) as TextView
+        val l2 = txt.getChildAt(1) as TextView
+        val (arrow, color, kindText) = kind(e)
+        a.text = arrow
+        a.setTextColor(color)
+        val missed = e.type == CallLog.Calls.MISSED_TYPE
+        l1.text = if (e.name.isNotBlank()) e.name
+        else if (e.number.isBlank()) "رقم مخفي" else Store.prettyLtr(e.number)
+        l1.setTextColor(if (missed) color else T.INK)
+        l1.textDirection = if (e.name.isBlank()) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_FIRST_STRONG
+        l2.text = (if (e.name.isNotBlank()) Store.prettyLtr(e.number) + "  \u2022  " else "") + kindText + "  \u2022  " +
+            DateUtils.getRelativeTimeSpanString(e.date, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) +
+            (if (e.dur > 0) "  \u2022  " + e.dur / 60 + ":" + String.format(java.util.Locale.US, "%02d", e.dur % 60) else "")
         box.setOnClickListener {
             if (e.number.isNotBlank()) {
                 startActivity(
@@ -187,10 +206,7 @@ class LogActivity : Activity() {
                 .show()
             true
         }
-        val wrap = FrameLayout(this)
-        wrap.setPadding(0, dp(3), 0, dp(3))
-        wrap.addView(box)
-        return wrap
+        return v
     }
 
     private fun askClear() {

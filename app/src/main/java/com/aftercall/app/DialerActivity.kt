@@ -238,10 +238,29 @@ class DialerActivity : Activity() {
         update()
     }
 
+    // البحث عن الاسم في جهات الاتصال يتم بالخلفية وبتأخير بسيط،
+    // حتى تبقى لوحة الأرقام سريعة مهما كان عدد جهات الاتصال.
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var lookupGen = 0
+    private val lookup = Runnable {
+        val n = number.toString()
+        val my = ++lookupGen
+        Thread {
+            val found = Phone.name(applicationContext, n)
+            main.post { if (my == lookupGen && !isFinishing && number.toString() == n) nameV.text = found }
+        }.start()
+    }
+
     private fun update() {
         display.text = number.toString()
         hint.visibility = if (number.isEmpty()) View.VISIBLE else View.GONE
-        nameV.text = if (number.length >= 3) Phone.name(this, number.toString()) else ""
+        main.removeCallbacks(lookup)
+        if (number.length >= 3) {
+            main.postDelayed(lookup, 250)
+        } else {
+            lookupGen++
+            nameV.text = ""
+        }
     }
 
     private fun doCall() {
@@ -265,16 +284,6 @@ class DialerActivity : Activity() {
         )
     }
 
-    private fun pick() {
-        try {
-            startActivityForResult(
-                Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 31
-            )
-        } catch (e: Exception) {
-            Toast.makeText(this, "تعذر فتح جهات الاتصال", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -296,6 +305,7 @@ class DialerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
         try {
             tone?.release()
         } catch (e: Exception) {

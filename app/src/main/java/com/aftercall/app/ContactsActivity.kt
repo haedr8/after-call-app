@@ -30,6 +30,8 @@ class ContactsActivity : Activity() {
     private lateinit var info: TextView
     private lateinit var grantBtn: View
     private var asked = false
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var gen = 0
 
     private fun dp(v: Int) = T.dp(this, v)
 
@@ -134,31 +136,40 @@ class ContactsActivity : Activity() {
             return
         }
         grantBtn.visibility = View.GONE
-        info.text = ""
-        all.clear()
-        try {
-            contentResolver.query(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                arrayOf(
-                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                    ContactsContract.CommonDataKinds.Phone.NUMBER,
-                    ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER,
-                    ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-                    ContactsContract.CommonDataKinds.Phone.LOOKUP_KEY
-                ),
-                null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC"
-            )?.use { c ->
-                val seen = HashSet<String>()
-                while (c.moveToNext()) {
-                    val n = c.getString(1) ?: continue
-                    val key = (c.getString(0) ?: "") + n.filter { it.isDigit() }
-                    if (seen.add(key)) all.add(C(c.getString(0) ?: n, n, c.getString(2) ?: "", c.getLong(3), c.getString(4) ?: ""))
+        info.text = "جارِ التحميل…"
+        // القراءة بالخلفية حتى لا تتجمّد الشاشة عند كثرة جهات الاتصال
+        val my = ++gen
+        Thread {
+            val out = ArrayList<C>()
+            try {
+                contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER,
+                        ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER,
+                        ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                        ContactsContract.CommonDataKinds.Phone.LOOKUP_KEY
+                    ),
+                    null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC"
+                )?.use { c ->
+                    val seen = HashSet<String>()
+                    while (c.moveToNext()) {
+                        val n = c.getString(1) ?: continue
+                        val key = (c.getString(0) ?: "") + n.filter { it.isDigit() }
+                        if (seen.add(key)) out.add(C(c.getString(0) ?: n, n, c.getString(2) ?: "", c.getLong(3), c.getString(4) ?: ""))
+                    }
                 }
+            } catch (e: Exception) {
             }
-        } catch (e: Exception) {
-        }
-        info.text = if (all.isEmpty()) "لا توجد جهات اتصال" else ""
-        filter("")
+            main.post {
+                if (my != gen || isFinishing) return@post
+                all.clear()
+                all.addAll(out)
+                info.text = if (all.isEmpty()) "لا توجد جهات اتصال" else ""
+                filter(lastQ)
+            }
+        }.start()
     }
 
     private fun menu(c: C) {

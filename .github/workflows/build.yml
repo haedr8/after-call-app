@@ -82,6 +82,23 @@ jobs:
           echo "mapping: ${M:-none}"
           echo "scanner verification passed"
 
+      - name: Verify 16 KB page size alignment of native libraries
+        run: |
+          A=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          D=$(mktemp -d); unzip -q -o "$A" 'lib/*' -d "$D" || true
+          BAD=0
+          for SO in $(find "$D" -name '*.so'); do
+            # الإزاحة الحقيقية لمقاطع LOAD يجب أن تكون 2**14 أو أكبر
+            AL=$(readelf -lW "$SO" | awk '/LOAD/ {print $NF}' | sort -u | tail -1)
+            case "$AL" in
+              0x4000|0x10000|0x40000) ;;
+              *) echo "NOT 16KB-aligned: ${SO#$D/} (align=$AL)"; BAD=1 ;;
+            esac
+          done
+          # غير مُلزم للبناء، لكن يظهر بالسجل حتى ننتبه قبل أن تفرضه Google
+          if [ "$BAD" = "1" ]; then echo "::warning::بعض المكتبات الأصلية غير محاذية لصفحات 16 كيلوبايت"; else echo "all native libs are 16 KB aligned"; fi
+          find "$D" -name '*.so' | sed "s#$D/##" || true
+
       - uses: actions/upload-artifact@v4
         with:
           name: haulni-apk

@@ -217,7 +217,7 @@ class CallDialogActivity : Activity() {
             .setPositiveButton("تم") { _, _ ->
                 val n = et.text.toString().trim()
                 if (n.isNotBlank()) {
-                    number = n
+                    number = Store.cleanPhone(n)
                     name = ""
                     build()
                 }
@@ -255,7 +255,7 @@ class CallDialogActivity : Activity() {
                     null, null, null
                 )?.use { c ->
                     if (c.moveToFirst()) {
-                        number = c.getString(0) ?: ""
+                        number = Store.cleanPhone(c.getString(0) ?: "")
                         name = c.getString(1) ?: ""
                     }
                 }
@@ -422,16 +422,49 @@ class CallDialogActivity : Activity() {
         withWa { pkg -> doWaCall(pkg) }
     }
 
+    // البحث عن سطر «اتصال واتساب» داخل جهات الاتصال يمر على كل الجهات،
+    // فيُنفَّذ بالخلفية حتى لا تتجمّد النافذة عند كثرة الأرقام.
     private fun doWaCall(pkg: String?) {
-        val n = Store.waNumber(this, number)
-        val business = pkg == Store.WA_B
-        val mime = if (business) "vnd.android.cursor.item/vnd.com.whatsapp.w4b.voip.call"
+        Toast.makeText(this, "جارٍ فتح واتساب…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val u = findWaCallUri(pkg)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (u != null && openWaCall(u, pkg)) return@runOnUiThread
+                // الرقم غير مزامَن مع واتساب: نفتح المحادثة مباشرة لتضغط أيقونة الاتصال
+                launchWa("", pkg)
+            }
+        }.start()
+    }
+
+    private fun openWaCall(u: Uri, pkg: String?): Boolean {
+        val mime = waMime(pkg)
+        val tries = ArrayList<Intent>()
+        tries.add(Intent(Intent.ACTION_VIEW).setDataAndType(u, mime).apply { if (pkg != null) setPackage(pkg) })
+        if (pkg != null) tries.add(Intent(Intent.ACTION_VIEW).setDataAndType(u, mime))
+        for (i in tries) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try {
+                startActivity(i)
+                finish()
+                return true
+            } catch (e: Exception) {
+            }
+        }
+        return false
+    }
+
+    private fun waMime(pkg: String?): String =
+        if (pkg == Store.WA_B) "vnd.android.cursor.item/vnd.com.whatsapp.w4b.voip.call"
         else "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
+
+    private fun findWaCallUri(pkg: String?): Uri? {
+        val n = Store.waNumber(this, number)
+        val mime = waMime(pkg)
         val tail = n.takeLast(9)
         var uri: Uri? = null
-        var diag = ""
-        if (!Phone.granted(this, Manifest.permission.READ_CONTACTS)) diag = "صلاحية جهات الاتصال غير ممنوحة"
-        else {
+        if (!Phone.granted(this, Manifest.permission.READ_CONTACTS)) return null
+        run {
             val DC = android.provider.ContactsContract.Data.CONTENT_URI
             val ids = ArrayList<Long>()
             // 1) كل جهات الاتصال المطابقة للرقم (قد يكون الرقم محفوظاً أكثر من مرة)
@@ -453,45 +486,27 @@ class CallDialogActivity : Activity() {
                 }
             } catch (e: Exception) {
             }
-            // 2) مطابقة آخر 9 أرقام ضمن أسطر اتصال واتساب
-            var rows = 0
-            try {
-                contentResolver.query(
-                    DC,
-                    arrayOf(android.provider.ContactsContract.Data._ID, android.provider.ContactsContract.Data.DATA1),
-                    android.provider.ContactsContract.Data.MIMETYPE + "=?", arrayOf(mime), null
-                )?.use { c ->
-                    while (c.moveToNext()) {
-                        rows++
-                        if (uri != null) continue
-                        val d = Store.ascii((c.getString(1) ?: "").substringBefore("@")).filter { it in '0'..'9' }
-                        if (tail.length >= 7 && d.endsWith(tail)) {
-                            uri = android.content.ContentUris.withAppendedId(DC, c.getLong(0))
+            // 2) مطابقة آخر 9 أرقام ضمن أسطر اتصال واتساب، ونتوقف عند أول تطابق
+            if (uri == null && tail.length >= 7) {
+                try {
+                    contentResolver.query(
+                        DC,
+                        arrayOf(android.provider.ContactsContract.Data._ID, android.provider.ContactsContract.Data.DATA1),
+                        android.provider.ContactsContract.Data.MIMETYPE + "=?", arrayOf(mime), null
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val d = Store.ascii((c.getString(1) ?: "").substringBefore("@")).filter { it in '0'..'9' }
+                            if (d.endsWith(tail)) {
+                                uri = android.content.ContentUris.withAppendedId(DC, c.getLong(0))
+                                break
+                            }
                         }
                     }
-                }
-            } catch (e: Exception) {
-            }
-            diag = "جهات مطابقة للرقم: ${ids.size} | أسطر اتصال واتساب بالجهاز: $rows"
-        }
-        val u = uri
-        if (u != null) {
-            val tries = ArrayList<Intent>()
-            tries.add(Intent(Intent.ACTION_VIEW).setDataAndType(u, mime).apply { if (pkg != null) setPackage(pkg) })
-            if (pkg != null) tries.add(Intent(Intent.ACTION_VIEW).setDataAndType(u, mime))
-            for (i in tries) {
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                try {
-                    startActivity(i)
-                    finish()
-                    return
                 } catch (e: Exception) {
-                    diag += " | فشل فتح واتساب: " + (e.javaClass.simpleName)
                 }
             }
         }
-        // الرقم غير مزامَن مع واتساب: نفتح المحادثة مباشرة لتضغط أيقونة الاتصال
-        launchWa("", pkg)
+        return uri
     }
 
     private fun openWhatsApp(text: String) {
