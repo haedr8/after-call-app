@@ -46,7 +46,7 @@ tap_contains () {
 
 # نوافذ النظام («التطبيق لا يستجيب») تغطي شاشتنا وتفسد اللقطات والضغط
 dismiss_dialogs () {
-  for _ in 1 2 3; do
+  for _ in 1 2 3 4 5 6; do
     adb shell uiautomator dump /sdcard/d.xml >/dev/null 2>&1
     local X; X=$(adb shell cat /sdcard/d.xml 2>/dev/null)
     case "$X" in
@@ -61,6 +61,9 @@ dismiss_dialogs () {
 
 # المحاكي بطيء، وتطبيقات النظام تتعلّق فتظهر نوافذ «لا يستجيب» فوق شاشتنا.
 # نوقف نوافذ تعليق التطبيقات الخلفية، وننتظر حتى يهدأ الجهاز.
+adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+adb shell wm dismiss-keyguard >/dev/null 2>&1
+adb shell settings put global stay_on_while_plugged_in 3 >/dev/null 2>&1
 adb shell settings put secure anr_show_background 0 >/dev/null 2>&1
 adb shell settings put global anr_show_background 0 >/dev/null 2>&1
 adb shell settings put global window_animation_scale 0 >/dev/null 2>&1
@@ -218,7 +221,12 @@ case "$HOLDER" in
   *"$PKG"*)
     echo "    gsm call: $(adb emu gsm call 07700155711 2>&1 | head -2)"
     sleep 8
-    adb shell dumpsys telecom 2>/dev/null | grep -aiE "mCallState|Call id|InCallService|mIsDefaultDialer" | head -6 | sed 's/^/    /'
+    echo "    --- خدمات المكالمات المربوطة ---"
+    adb shell dumpsys telecom 2>/dev/null | sed -n '/InCalls registered/,/^$/p' | head -14 | sed 's/^/    /'
+    echo "    --- هل استلم التطبيق المكالمة؟ ---"
+    adb logcat -d 2>/dev/null | grep -a "$PKG" | tail -8 | sed 's/^/    /'
+    echo "    --- الإشعارات ---"
+    adb shell dumpsys notification --noredact 2>/dev/null | grep -a "$PKG" | head -4 | sed 's/^/    /'
 
     adb exec-out screencap -p > shots/22-incoming.png
     TOPC=$(adb shell dumpsys activity activities | grep -m1 topResumedActivity || true)
