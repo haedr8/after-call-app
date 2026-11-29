@@ -339,7 +339,14 @@ class ScanActivity : ComponentActivity() {
     }
 
     private fun onNumbers(nums: List<String>) {
-        if (done || nums.isEmpty()) return
+        if (done) return
+        if (nums.isEmpty()) {
+            // لم يُعثر على رقم صحيح: نعرض ما قرأته الشبكة فعلاً، حتى يمكن
+            // تصوير الشاشة وإرسالها لمعرفة أين تعثّرت القراءة بالضبط.
+            val raw = arabic?.lastRaw.orEmpty()
+            if (raw.isNotBlank() && hits.isEmpty()) hint.text = "يقرأ: " + raw.take(40)
+            return
+        }
         for (n in nums) hits[n] = (hits[n] ?: 0) + 1
         val best = hits.entries.maxByOrNull { it.value } ?: return
         hint.text = "جارٍ التأكد: " + Store.prettyLtr(best.key)

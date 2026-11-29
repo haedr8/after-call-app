@@ -25,14 +25,11 @@ class FrameScaleTest {
         val (g, w, h) = load("sign_frame_720.gray")
         val inv = IntArray(g.size) { 255 - g[it] }
         val all = ArrayList<String>()
-        for (div in intArrayOf(20, 14, 10, 7, 5, 3)) {
-            val a = DigitCore.read(inv, w, h, net, (w / div) or 1)
-            val b = DigitCore.read(g, w, h, net, (w / div) or 1)
-            println("FRAME div=$div win=${(w / div) or 1} inv=$a nor=$b")
-            all.addAll(a); all.addAll(b)
+        for (div in intArrayOf(5, 10, 20, 7, 14)) {
+            all.addAll(DigitCore.read(inv, w, h, net, (w / div) or 1))
+            all.addAll(DigitCore.read(g, w, h, net, (w / div) or 1))
         }
         val got = PhoneScan.findAll(null, all.joinToString("\n"))
-        println("FRAME result=$got")
         assertTrue("لم يُقرأ الرقم بقياس الكاميرا الحقيقي: $got", got.contains("07700155711"))
     }
 }
