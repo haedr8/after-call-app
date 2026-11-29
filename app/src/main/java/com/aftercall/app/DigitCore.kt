@@ -215,6 +215,9 @@ object DigitCore {
         return out
     }
 
+    // تشخيص مؤقت للاختبارات فقط
+    @JvmField var DEBUG = false
+
     private fun median(v: List<Int>): Double {
         val s = v.sorted()
         val n = s.size
@@ -274,6 +277,11 @@ object DigitCore {
         val out = ArrayList<String>()
         for (r in rows) {
             val rh = r.h
+            if (DEBUG) {
+                val d = r.items.sortedBy { it.x }
+                    .joinToString(" ") { "x${it.x}h${it.h}k${it.k}" }
+                println("ROW rh=$rh n=${r.items.size} :: $d")
+            }
             val items = ArrayList<Item>()
             for (d in r.items) {
                 if (d.h >= 0.6 * rh && d.h <= 1.5 * rh) {
