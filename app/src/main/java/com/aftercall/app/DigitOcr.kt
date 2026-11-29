@@ -17,10 +17,6 @@ class DigitOcr(ctx: Context) {
 
     val ready: Boolean get() = net != null
 
-    // آخر ما قرأته الشبكة قبل التحقق، لعرضه عند تعذّر إيجاد رقم صحيح
-    @Volatile var lastRaw: String = ""
-        private set
-
     // نوافذ عتبة متعددة: الصغيرة تناسب الأرقام الصغيرة والبعيدة، والكبيرة
     // الأرقام القريبة. مرتّبة بالأرخص والأكثر نجاحاً أولاً، والبحث يتوقف
     // عند أول رقم صحيح فلا تكلّف الزوائد شيئاً عند النجاح المبكر.
@@ -76,7 +72,6 @@ class DigitOcr(ctx: Context) {
                     if (PhoneScan.findAll(null, out.joinToString("\n")).isNotEmpty()) break@outer
                 }
             }
-            lastRaw = out.joinToString(" ")
             out.toList()
         } catch (e: Throwable) {
             emptyList()
