@@ -32,6 +32,18 @@ tap_text () { # يضغط على الزر الذي يحمل هذا النص
   sleep 1
 }
 
+tap_contains () {
+  adb shell uiautomator dump /sdcard/tc.xml >/dev/null 2>&1
+  local B
+  B=$(adb shell cat /sdcard/tc.xml 2>/dev/null | tr '>' '\n' | grep -F "$1" \
+      | grep -o 'bounds="[^"]*"' | head -1)
+  [ -z "$B" ] && return 1
+  local N; N=$(echo "$B" | grep -o '[0-9]\+')
+  adb shell input tap $(( ($(echo "$N"|sed -n 1p)+$(echo "$N"|sed -n 3p))/2 )) \
+                      $(( ($(echo "$N"|sed -n 2p)+$(echo "$N"|sed -n 4p))/2 ))
+  sleep 2
+}
+
 # نوافذ النظام («التطبيق لا يستجيب») تغطي شاشتنا وتفسد اللقطات والضغط
 dismiss_dialogs () {
   for _ in 1 2 3; do
@@ -152,27 +164,27 @@ sleep 4
 adb exec-out screencap -p > shots/20-picker.png
 
 # المنتقي قد يفتح على «الأخيرة» أو يحتاج فتح الدرج ثم التنزيلات
-# المنتقي الحديث يعرض الصور كمربّعات بلا نص، فنضغط أول مربّع في الشبكة
+# منتقي الصور الحديث يعرض مربّعات بلا أسماء؛ أسهل وأضمن أن نمر عبر
+# «Browse» إلى متصفح الملفات حيث يظهر اسم الملف نصاً يمكن الضغط عليه.
 pick_file () {
   adb shell uiautomator dump /sdcard/p.xml >/dev/null 2>&1
   local X; X=$(adb shell cat /sdcard/p.xml 2>/dev/null)
   case "$X" in *sign.jpg*) tap_text "sign.jpg" && return 0 ;; esac
-  # أول عنصر قابل للضغط داخل شبكة الصور
-  local B
-  B=$(echo "$X" | tr '>' '\n' | grep -F 'class="android.widget.ImageView"' \
-      | grep -F 'clickable="true"' | grep -o 'bounds="[^"]*"' | head -1)
-  [ -z "$B" ] && B=$(echo "$X" | tr '>' '\n' | grep -F 'clickable="true"' \
-      | grep -o 'bounds="\[[0-9]*,[5-9][0-9][0-9]\]\[[0-9]*,[0-9]*\]"' | head -1)
-  if [ -n "$B" ]; then
-    local N; N=$(echo "$B" | grep -o '[0-9]\+')
-    local X1 Y1 X2 Y2
-    X1=$(echo "$N" | sed -n 1p); Y1=$(echo "$N" | sed -n 2p)
-    X2=$(echo "$N" | sed -n 3p); Y2=$(echo "$N" | sed -n 4p)
-    echo "    أضغط الصورة عند $(( (X1+X2)/2 )),$(( (Y1+Y2)/2 ))"
-    adb shell input tap $(( (X1+X2)/2 )) $(( (Y1+Y2)/2 ))
-    sleep 2
-    return 0
-  fi
+  tap_contains 'text="Browse' || adb shell input keyevent 4
+  sleep 4
+  for TRY in 1 2 3; do
+    adb shell uiautomator dump /sdcard/p2.xml >/dev/null 2>&1
+    X=$(adb shell cat /sdcard/p2.xml 2>/dev/null)
+    case "$X" in *sign.jpg*) tap_contains 'sign.jpg' && return 0 ;; esac
+    case "$TRY" in
+      1) tap_contains 'content-desc="Show roots' || tap_contains 'Show roots' ;;
+      2) tap_contains 'Pictures' || tap_contains 'Images' ;;
+      3) tap_contains 'sdk_gphone' || tap_contains 'Internal' ;;
+    esac
+    sleep 3
+  done
+  echo "    بنية المنتقي:"
+  echo "$X" | tr '>' '\n' | grep -oE 'text="[^"]{2,30}"' | sort -u | head -12 | sed 's/^/      /'
   return 1
 }
 if pick_file; then
@@ -196,9 +208,12 @@ fi
 echo "===== SIMULATED CALL ====="
 adb shell input keyevent 3 >/dev/null 2>&1
 adb shell cmd role add-role-holder android.app.role.DIALER $PKG >/dev/null 2>&1
-sleep 3
-HOLDER=$(adb shell cmd role get-role-holders android.app.role.DIALER 2>/dev/null)
-echo "تطبيق الهاتف الافتراضي: $HOLDER"
+# تعيين الدور لا يجعل Telecom يربط خدمة المكالمات؛ هذا الأمر هو الصحيح
+echo "    telecom set-default-dialer: $(adb shell telecom set-default-dialer $PKG 2>&1 | head -1)"
+sleep 4
+HOLDER=$(adb shell telecom get-default-dialer 2>/dev/null)
+echo "تطبيق الهاتف الافتراضي حسب telecom: $HOLDER"
+[ -z "$HOLDER" ] && HOLDER=$(adb shell cmd role get-role-holders android.app.role.DIALER 2>/dev/null)
 case "$HOLDER" in
   *"$PKG"*)
     echo "    gsm call: $(adb emu gsm call 07700155711 2>&1 | head -2)"
