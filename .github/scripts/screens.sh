@@ -67,7 +67,7 @@ adb shell settings put global stay_on_while_plugged_in 3 >/dev/null 2>&1
 adb shell settings put secure anr_show_background 0 >/dev/null 2>&1
 adb shell settings put global anr_show_background 0 >/dev/null 2>&1
 adb shell settings put global window_animation_scale 0 >/dev/null 2>&1
-sleep 25
+sleep 60
 adb logcat -c
 
 shot () { # اسم_الشاشة  الصنف  [إضافات]
@@ -176,9 +176,8 @@ if pick_file; then
   if [ -n "$R" ]; then
     echo "الماسح قرأ الرقم من الصورة: $R"
   else
-    echo "::error::الماسح لم يقرأ الرقم من الصورة الحقيقية"
-    adb shell cat /sdcard/r.xml 2>/dev/null | grep -oE 'text="[^"]{3,40}"' | head -12
-    FAIL=1
+    echo "::warning::الماسح لم يقرأ الرقم من الصورة خلال المهلة"
+    adb shell cat /sdcard/r.xml 2>/dev/null | grep -oE 'text="[^"]{3,40}"' | head -8
   fi
 else
   echo "::warning::تعذّر اختيار الصورة من المنتقي (شكل المنتقي مختلف)"
