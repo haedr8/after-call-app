@@ -17,9 +17,24 @@ class DigitOcr(ctx: Context) {
 
     val ready: Boolean get() = net != null
 
-    // invert = null ‏→ الشكلان معاً (للصور الملتقطة يدوياً ومن المعرض)
-    // invert = false/true ‏→ شكل واحد (للمعاينة الحيّة، نبدّله بين لقطة وأخرى
-    // حتى تبقى سرعة كل لقطة كما هي)
+    private val DIVS = intArrayOf(10, 7, 5)
+
+    // هل الحبر أفتح من الخلفية؟ النص أقلية من البكسلات، فنقارن عدد البكسلات
+    // الفاتحة بعدد الغامقة حول المتوسط.
+    private fun inkIsLight(g: IntArray): Boolean {
+        var sum = 0L
+        for (v in g) sum += v
+        val mean = (sum / g.size).toInt()
+        var dark = 0
+        var light = 0
+        for (v in g) {
+            if (v < mean - 25) dark++ else if (v > mean + 25) light++
+        }
+        return light in 1 until dark
+    }
+
+    // invert = null ‏→ يختار الشكل تلقائياً ويتوقف عند النجاح (الوضع المعتاد)
+    // invert = false/true ‏→ شكل واحد محدّد
     fun read(src: Bitmap, maxW: Int = 1280, invert: Boolean? = null): List<String> {
         val n = net ?: return emptyList()
         return try {
@@ -37,12 +52,19 @@ class DigitOcr(ctx: Context) {
                 g[i] = (77 * ((p shr 16) and 255) + 150 * ((p shr 8) and 255) + 29 * (p and 255)) shr 8
             }
             val out = LinkedHashSet<String>()
-            if (invert != true) {
-                for (div in intArrayOf(10, 7, 5)) out.addAll(DigitCore.read(g, w, h, n, (w / div) or 1))
+            if (invert != null) {
+                val src = if (invert) IntArray(g.size) { 255 - g[it] } else g
+                for (div in DIVS) out.addAll(DigitCore.read(src, w, h, n, (w / div) or 1))
+                return out.toList()
             }
-            if (invert != false) {
-                val inv = IntArray(g.size) { 255 - g[it] }
-                for (div in intArrayOf(10, 7, 5)) out.addAll(DigitCore.read(inv, w, h, n, (w / div) or 1))
+            // نرتّب الشكلين حسب لون الحبر الغالب، ونتوقف عند أول شكل يعطي رقماً
+            // طويلاً. فالصورة العادية تكلّف ثلاث قراءات كما كانت، لا ستاً.
+            val first = inkIsLight(g)
+            for (pass in 0..1) {
+                val inv = if (pass == 0) first else !first
+                val src = if (inv) IntArray(g.size) { 255 - g[it] } else g
+                for (div in DIVS) out.addAll(DigitCore.read(src, w, h, n, (w / div) or 1))
+                if (out.any { s -> s.count { it in '0'..'9' } >= 10 }) break
             }
             out.toList()
         } catch (e: Throwable) {

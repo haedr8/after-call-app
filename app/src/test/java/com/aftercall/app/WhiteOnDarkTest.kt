@@ -42,6 +42,16 @@ class WhiteOnDarkTest {
         assertFalse(read(g, w, h, invert = false).contains("07700155711"))
     }
 
+    // نفس اللافتة بالمقاس الذي يصل التطبيق فعلاً (عرض 1280). هنا ظهر خلط
+    // «٠» بـ«٥»: الصفر العربي نقطة صغيرة، والدائرة بكامل ارتفاع السطر هي ٥،
+    // والنموذج لا يرى الحجم لأنه يصغّر كل رقم لمربّع ثابت.
+    @Test
+    fun readsTheSignAtTheSizeTheAppActuallyUses() {
+        val (g, w, h) = load("sign_white_on_red_1280.gray")
+        val got = read(g, w, h, invert = true)
+        assertTrue("لم يُقرأ الرقم بمقاس التطبيق: $got", got.contains("07700155711"))
+    }
+
     // قلب التدرّج يجب ألا يُنتج أرقاماً خاطئة من الصور العادية.
     @Test
     fun invertedPassInventsNoWrongNumberOnNormalPhotos() {
