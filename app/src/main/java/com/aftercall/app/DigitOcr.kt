@@ -17,7 +17,8 @@ class DigitOcr(ctx: Context) {
 
     val ready: Boolean get() = net != null
 
-    private val DIVS = intArrayOf(10, 7, 5)
+    // الأرخص والأكثر نجاحاً أولاً (قياس فعلي: ‏10-16 ملّي ثانية مقابل 29-30)
+    private val DIVS = intArrayOf(5, 10, 7)
 
     // هل الحبر أفتح من الخلفية؟ النص أقلية من البكسلات، فنقارن عدد البكسلات
     // الفاتحة بعدد الغامقة حول المتوسط.
@@ -60,11 +61,14 @@ class DigitOcr(ctx: Context) {
             // نرتّب الشكلين حسب لون الحبر الغالب، ونتوقف عند أول شكل يعطي رقماً
             // طويلاً. فالصورة العادية تكلّف ثلاث قراءات كما كانت، لا ستاً.
             val first = inkIsLight(g)
-            for (pass in 0..1) {
+            outer@ for (pass in 0..1) {
                 val inv = if (pass == 0) first else !first
                 val src = if (inv) IntArray(g.size) { 255 - g[it] } else g
-                for (div in DIVS) out.addAll(DigitCore.read(src, w, h, n, (w / div) or 1))
-                if (out.any { s -> s.count { it in '0'..'9' } >= 10 }) break
+                for (div in DIVS) {
+                    out.addAll(DigitCore.read(src, w, h, n, (w / div) or 1))
+                    // نتوقف أول ما يظهر رقم صحيح فعلاً، لا مجرد سلسلة أرقام
+                    if (PhoneScan.findAll(null, out.joinToString("\n")).isNotEmpty()) break@outer
+                }
             }
             out.toList()
         } catch (e: Throwable) {

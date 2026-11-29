@@ -49,7 +49,6 @@ jobs:
           gradle testReleaseUnitTest --stacktrace -i 2>&1 | tee test.log
           echo "===== ROBUSTNESS ====="
           grep -a "ROBUST SCORE" test.log || echo "no score line"
-          grep -a "SWEEP " test.log || true
 
       - name: Android Lint (report only)
         run: |

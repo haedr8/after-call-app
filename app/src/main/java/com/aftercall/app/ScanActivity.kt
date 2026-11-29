@@ -320,7 +320,9 @@ class ScanActivity : ComponentActivity() {
         val ar = arabic ?: return
         if (!ar.ready) return
         val now = SystemClock.elapsedRealtime()
-        if (throttle && !manual && now - lastTess < 650) return
+        // القراءة تكلّف عشرات الملّي ثانية فقط، فلا داعي لانتظار طويل بين
+        // محاولة وأخرى. المهلة القصيرة تعني أن التأكيد المزدوج يكتمل أسرع.
+        if (throttle && !manual && now - lastTess < 200) return
         if (!tessBusy.compareAndSet(false, true)) return
         lastTess = now
         tessExec.execute {
