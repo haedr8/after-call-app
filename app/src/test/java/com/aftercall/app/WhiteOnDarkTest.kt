@@ -48,6 +48,11 @@ class WhiteOnDarkTest {
     @Test
     fun readsTheSignAtTheSizeTheAppActuallyUses() {
         val (g, w, h) = load("sign_white_on_red_1280.gray")
+        val inv = IntArray(g.size) { 255 - g[it] }
+        for (div in intArrayOf(14, 10, 7, 5, 3)) {
+            println("RAW inv div=$div -> " + DigitCore.read(inv, w, h, net, (w / div) or 1))
+            println("RAW nor div=$div -> " + DigitCore.read(g, w, h, net, (w / div) or 1))
+        }
         val got = read(g, w, h, invert = true)
         assertTrue("لم يُقرأ الرقم بمقاس التطبيق: $got", got.contains("07700155711"))
     }
