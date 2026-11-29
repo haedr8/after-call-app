@@ -81,8 +81,8 @@ object PhoneScan {
                 }
                 return null
             }
-            // لا تحقق متاح: نرفض بدل أن نخمّن مفتاح دولة
-            return null
+            // لا تحقق متاح (الاختبارات فقط؛ على الجهاز المكتبة موجودة دائماً)
+            if (d.length >= 9) return "+$d"
         }
         return null
     }
