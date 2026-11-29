@@ -122,7 +122,15 @@ for TRY in 1 2 3; do
   echo "    (محاولة $TRY لفتح الماسح لم تنجح)"
 done
 [ "$OPENED" = "0" ] && echo "::warning::تعذّر فتح الماسح للضغط على «من الصور»"
-sleep 4
+# المنتقي يستغرق وقتاً على محاكي محمّل: ننتظر ظهوره بدل مهلة ثابتة
+for W in 1 2 3 4 5 6 7 8; do
+  sleep 3
+  TOPP=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 topResumedActivity || true)
+  case "$TOPP" in
+    *"$PKG"*) ;;                      # ما زلنا داخل التطبيق: المنتقي لم يفتح بعد
+    *) echo "    المنتقي فتح بعد $((W*3)) ثانية: $(echo "$TOPP" | sed 's/.*ActivityRecord{[^ ]* [^ ]* //')"; break ;;
+  esac
+done
 adb exec-out screencap -p > shots/20-picker.png
 
 # المنتقي قد يفتح على «الأخيرة» أو يحتاج فتح الدرج ثم التنزيلات
