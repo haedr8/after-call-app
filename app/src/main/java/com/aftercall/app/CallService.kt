@@ -23,7 +23,13 @@ class CallMeta(
 object CallManager {
     val calls = mutableListOf<Call>()
     val meta = HashMap<Call, CallMeta>()
-    var service: InCallService? = null
+    // مرجع ضعيف حتى لا تبقى الخدمة محجوزة بالذاكرة بعد انتهاء المكالمة
+    private var serviceRef: java.lang.ref.WeakReference<InCallService>? = null
+    var service: InCallService?
+        get() = serviceRef?.get()
+        set(v) {
+            serviceRef = if (v == null) null else java.lang.ref.WeakReference(v)
+        }
     var endpoints: List<Any> = emptyList()
     var currentEndpoint: Any? = null
     private val listeners = mutableListOf<() -> Unit>()

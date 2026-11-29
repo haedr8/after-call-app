@@ -271,7 +271,13 @@ class InCallActivity : Activity() {
         simAsked = true
         try {
             val tm = getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager
-            val accts = tm.callCapablePhoneAccounts
+            // تتطلب READ_PHONE_STATE، وهي ممنوحة لتطبيق الهاتف الافتراضي؛
+            // ومع ذلك نعالج رفضها صراحةً
+            val accts = try {
+                tm.callCapablePhoneAccounts
+            } catch (se: SecurityException) {
+                emptyList()
+            }
             if (accts.isEmpty()) {
                 p.disconnect()
                 return

@@ -97,7 +97,12 @@ object Phone {
         }
         return try {
             val tm = a.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-            tm.placeCall(Uri.fromParts("tel", number, null), Bundle())
+            // الصلاحية مفحوصة بالأعلى، ونعالج رفض النظام لها صراحةً
+            try {
+                tm.placeCall(Uri.fromParts("tel", number, null), Bundle())
+            } catch (se: SecurityException) {
+                throw se
+            }
             true
         } catch (e: Exception) {
             try {

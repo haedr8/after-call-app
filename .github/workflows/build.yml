@@ -87,7 +87,8 @@ jobs:
           A=$(ls app/build/outputs/apk/release/*.apk | head -1)
           D=$(mktemp -d); unzip -q -o "$A" 'lib/*' -d "$D" || true
           BAD=0
-          for SO in $(find "$D" -name '*.so'); do
+          # شرط Google يخص معماريات 64-بت (arm64-v8a و x86_64)
+          for SO in $(find "$D" -path '*64*' -name '*.so'); do
             # الإزاحة الحقيقية لمقاطع LOAD يجب أن تكون 2**14 أو أكبر
             AL=$(readelf -lW "$SO" | awk '/LOAD/ {print $NF}' | sort -u | tail -1)
             case "$AL" in

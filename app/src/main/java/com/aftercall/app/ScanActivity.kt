@@ -474,6 +474,8 @@ class ScanActivity : ComponentActivity() {
             isAntiAlias = true
         }
 
+        private val box = RectF()
+
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
@@ -483,7 +485,8 @@ class ScanActivity : ComponentActivity() {
             canvas.drawRect(0f, 0f, w, top, dim)
             canvas.drawRect(0f, bottom, w, h, dim)
             val m = 16f * resources.displayMetrics.density
-            canvas.drawRoundRect(RectF(m, top + m, w - m, bottom - m), m, m, line)
+            box.set(m, top + m, w - m, bottom - m)
+            canvas.drawRoundRect(box, m, m, line)
         }
     }
 }
