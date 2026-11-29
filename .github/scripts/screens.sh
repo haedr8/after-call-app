@@ -54,12 +54,40 @@ shot 08-scan       ScanActivity
 shot 09-postcall   CallDialogActivity --es number 07701234567 --es name "زبون تجريبي"
 shot 10-postcall-nonum CallDialogActivity
 
-# ضغطات على لوحة الأرقام للتأكد أنها لا تتجمّد ولا تنهار
+# ---- ضغط فعلي على أزرار لوحة الأرقام (لمس حقيقي، لا مفاتيح وهمية) ----
+tap_text () { # يضغط على الزر الذي يحمل هذا النص
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  local B
+  B=$(adb shell cat /sdcard/ui.xml 2>/dev/null \
+      | tr '>' '\n' | grep -F "text=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1)
+  if [ -z "$B" ]; then echo "::warning::لم أجد الزر $1"; return 1; fi
+  local N; N=$(echo "$B" | grep -o '[0-9]\+')
+  local X1 Y1 X2 Y2
+  X1=$(echo "$N" | sed -n 1p); Y1=$(echo "$N" | sed -n 2p)
+  X2=$(echo "$N" | sed -n 3p); Y2=$(echo "$N" | sed -n 4p)
+  adb shell input tap $(( (X1+X2)/2 )) $(( (Y1+Y2)/2 ))
+  sleep 1
+}
+
+echo "--- 11-dialer-typed (ضغط أزرار حقيقي)"
 adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1
-sleep 2
-for K in 0 7 7 0 1 2 3 4 5 6 7; do adb shell input keyevent $((7+K)); done
+sleep 3
+for D in 0 7 7 0 1 2 3 4 5 6 7; do tap_text "$D"; done
 sleep 2
 adb exec-out screencap -p > shots/11-dialer-typed.png
+TYPED=$(adb shell uiautomator dump /sdcard/u2.xml >/dev/null 2>&1; adb shell cat /sdcard/u2.xml 2>/dev/null | grep -o '07701234567' | head -1)
+if [ "$TYPED" = "07701234567" ]; then
+  echo "    لوحة الأرقام سجّلت 07701234567"
+else
+  echo "::error::لوحة الأرقام لم تسجّل الرقم كاملاً"
+  FAIL=1
+fi
+
+# ---- الماسح: مهلة أطول للتأكد أن المعاينة تشتغل ----
+echo "--- 12-scan-settled (بعد 10 ثوانٍ)"
+adb shell am start -n "$PKG/$CLSPKG.ScanActivity" >/dev/null 2>&1
+sleep 10
+adb exec-out screencap -p > shots/12-scan-settled.png
 
 echo "===== CRASHES ====="
 adb logcat -d -b crash > crash.txt 2>/dev/null
