@@ -66,6 +66,22 @@ jobs:
           echo "manifest: $M"
           if [ -n "$M" ] && grep -q "android.permission.INTERNET" "$M"; then echo "INTERNET permission leaked into manifest"; exit 1; fi
 
+      - name: Verify scanner survived R8 shrinking
+        run: |
+          A=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "apk: $A"
+          # نموذج قراءة الأرقام لازم يبقى داخل الحزمة
+          unzip -l "$A" | grep -q "assets/digits.bin" || { echo "digits.bin missing"; exit 1; }
+          # أصناف الماسح وشاشة ما بعد المكالمة لازم تبقى بأسمائها
+          for C in DigitCore DigitOcr DigitNet PhoneScan ScanActivity CallDialogActivity LogActivity CallService; do
+            unzip -p "$A" 'classes*.dex' | grep -qa "$C" || { echo "class $C missing from dex"; exit 1; }
+          done
+          # مكتبات الكاميرا وقارئ النص
+          unzip -p "$A" 'classes*.dex' | grep -qa "mlkit" || { echo "mlkit missing"; exit 1; }
+          M=$(find app/build/outputs/mapping -name mapping.txt | head -1)
+          echo "mapping: ${M:-none}"
+          echo "scanner verification passed"
+
       - uses: actions/upload-artifact@v4
         with:
           name: haulni-apk

@@ -17,7 +17,11 @@ object Ui {
             val top: Int
             val bottom: Int
             if (Build.VERSION.SDK_INT >= 30) {
-                val b = ins.getInsets(WindowInsets.Type.systemBars())
+                // أشرطة النظام + نتوء الكاميرا، حتى لا يختفي شيء خلفهما
+                // على أندرويد 15 فما فوق حيث تمتد الشاشة للحواف.
+                val b = ins.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
                 top = b.top
                 bottom = b.bottom
             } else {
