@@ -19,7 +19,7 @@ for P in CAMERA READ_CONTACTS WRITE_CONTACTS READ_CALL_LOG WRITE_CALL_LOG \
 done
 
 tap_text () { # يضغط على الزر الذي يحمل هذا النص
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   local B
   B=$(adb shell cat /sdcard/ui.xml 2>/dev/null \
       | tr '>' '\n' | grep -F "text=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1)
@@ -33,7 +33,7 @@ tap_text () { # يضغط على الزر الذي يحمل هذا النص
 }
 
 tap_contains () {
-  adb shell uiautomator dump /sdcard/tc.xml >/dev/null 2>&1
+  adb shell rm -f /sdcard/tc.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/tc.xml >/dev/null 2>&1
   local B
   B=$(adb shell cat /sdcard/tc.xml 2>/dev/null | tr '>' '\n' | grep -F "$1" \
       | grep -o 'bounds="[^"]*"' | head -1)
@@ -47,7 +47,7 @@ tap_contains () {
 # نوافذ النظام («التطبيق لا يستجيب») تغطي شاشتنا وتفسد اللقطات والضغط
 dismiss_dialogs () {
   for _ in 1 2 3 4 5 6; do
-    adb shell uiautomator dump /sdcard/d.xml >/dev/null 2>&1
+    adb shell rm -f /sdcard/d.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/d.xml >/dev/null 2>&1
     local X; X=$(adb shell cat /sdcard/d.xml 2>/dev/null)
     case "$X" in
       *"isn't responding"*|*"has stopped"*|*"keeps stopping"*)
@@ -128,7 +128,7 @@ for W in 1 2 3 4 5 6 7 8; do
   TOPP=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 topResumedActivity || true)
   case "$TOPP" in
     *"$PKG"*) ;;                      # ما زلنا داخل التطبيق: المنتقي لم يفتح بعد
-    *) echo "    المنتقي فتح بعد $((W*3)) ثانية: $(echo "$TOPP" | sed 's/.*ActivityRecord{[^ ]* [^ ]* //')"; break ;;
+    *) echo "    المنتقي فتح بعد $((W*3)) ثانية: $(echo "$TOPP" | sed 's/.*ActivityRecord{[^ ]* [^ ]* //')"; sleep 5; break ;;
   esac
 done
 adb exec-out screencap -p > shots/20-picker.png
@@ -137,13 +137,13 @@ adb exec-out screencap -p > shots/20-picker.png
 # منتقي الصور الحديث يعرض مربّعات بلا أسماء؛ أسهل وأضمن أن نمر عبر
 # «Browse» إلى متصفح الملفات حيث يظهر اسم الملف نصاً يمكن الضغط عليه.
 pick_file () {
-  adb shell uiautomator dump /sdcard/p.xml >/dev/null 2>&1
+  adb shell rm -f /sdcard/p.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/p.xml >/dev/null 2>&1
   local X; X=$(adb shell cat /sdcard/p.xml 2>/dev/null)
   case "$X" in *sign.jpg*) tap_text "sign.jpg" && return 0 ;; esac
   tap_contains 'text="Browse' || adb shell input keyevent 4
   sleep 4
   for TRY in 1 2 3; do
-    adb shell uiautomator dump /sdcard/p2.xml >/dev/null 2>&1
+    adb shell rm -f /sdcard/p2.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/p2.xml >/dev/null 2>&1
     X=$(adb shell cat /sdcard/p2.xml 2>/dev/null)
     case "$X" in *sign.jpg*) tap_contains 'sign.jpg' && return 0 ;; esac
     case "$TRY" in
@@ -160,7 +160,7 @@ pick_file () {
 if pick_file; then
   sleep 9
   adb exec-out screencap -p > shots/21-scan-result.png
-  adb shell uiautomator dump /sdcard/r.xml >/dev/null 2>&1
+  adb shell rm -f /sdcard/r.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/r.xml >/dev/null 2>&1
   R=$(adb shell cat /sdcard/r.xml 2>/dev/null | grep -o "0770 015 5711\|07700155711" | head -1)
   if [ -n "$R" ]; then
     echo "الماسح قرأ الرقم من الصورة: $R"
@@ -197,7 +197,7 @@ for ATTEMPT in 1 2 3; do
   for D in 0 7 7 0 1 2 3 4 5 6 7; do tap_text "$D"; done
   sleep 2
   adb exec-out screencap -p > shots/11-dialer-typed.png
-  TYPED=$(adb shell uiautomator dump /sdcard/u2.xml >/dev/null 2>&1; adb shell cat /sdcard/u2.xml 2>/dev/null | grep -o '07701234567' | head -1)
+  TYPED=$(adb shell rm -f /sdcard/u2.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/u2.xml >/dev/null 2>&1; adb shell cat /sdcard/u2.xml 2>/dev/null | grep -o '07701234567' | head -1)
   [ "$TYPED" = "07701234567" ] && break
   echo "    (محاولة $ATTEMPT لم تنجح، أعيد)"
   adb shell input keyevent 4 >/dev/null 2>&1
@@ -263,7 +263,7 @@ case "$HOLDER" in
     # 4) هل ظهرت نافذة ما بعد المكالمة بالرقم؟
     TOPD=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 topResumedActivity || true)
     echo "    بعد الإنهاء: $TOPD"
-    adb shell uiautomator dump /sdcard/c.xml >/dev/null 2>&1
+    adb shell rm -f /sdcard/c.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/c.xml >/dev/null 2>&1
     P=$(adb shell cat /sdcard/c.xml 2>/dev/null | grep -o "0770 015 5711\|07700155711" | head -1)
     if [ -n "$P" ]; then
       echo "نافذة ما بعد المكالمة ظهرت بالرقم: $P"
