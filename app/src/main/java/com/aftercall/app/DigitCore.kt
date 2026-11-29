@@ -10,7 +10,10 @@ class DigitNet(
     private val w1: FloatArray, private val b1: FloatArray,
     private val w2: FloatArray, private val b2: FloatArray
 ) {
-    class Cls(val k: Int, val p: Float)
+    // k = الرقم (0 يعني «ليس رقماً»)، p ثقته.
+    // dk/dp = أفضل رقم فعلي وثقته، حتى لو فاز «ليس رقماً»: تُستعمل لإنقاذ
+    // رقم ترددت فيه الشبكة لكنه يقع وسط سطر أرقام مؤكد.
+    class Cls(val k: Int, val p: Float, val dk: Int = 0, val dp: Float = 0f)
 
     fun classify(f: FloatArray): Cls {
         val h = FloatArray(nHid)
@@ -38,7 +41,9 @@ class DigitNet(
         }
         var best = 0
         for (k in 1 until nOut) if (z[k] > z[best]) best = k
-        return Cls(best, z[best] / s)
+        var dbest = 1
+        for (k in 2 until nOut) if (z[k] > z[dbest]) dbest = k
+        return Cls(best, z[best] / s, dbest, z[dbest] / s)
     }
 
     companion object {
@@ -237,6 +242,7 @@ object DigitCore {
             comps.add(cp)
         }
         val digs = ArrayList<Dg>()
+        val maybe = ArrayList<Dg>()
         for (cp in comps) {
             if (cp.h < 8) continue
             val mk = ByteArray(cp.w * cp.h)
@@ -245,7 +251,14 @@ object DigitCore {
             }
             for (s in split(mk, cp.w, cp.h, net)) {
                 val r = net.classify(feat(s.m, s.w, s.h))
-                if (r.k > 0 && r.p >= 0.55f && s.h >= 0.5 * s.w) digs.add(Dg(cp.x + s.ox, cp.y, s.w, cp.h, r.k))
+                if (s.h < 0.5 * s.w) continue
+                if (r.k > 0 && r.p >= 0.55f) {
+                    digs.add(Dg(cp.x + s.ox, cp.y, s.w, cp.h, r.k))
+                } else if (r.dp >= 0.22f) {
+                    // الشبكة ترددت. نحتفظ به جانباً، وإن وقع داخل سطر أرقام
+                    // مؤكد وبارتفاع مناسب أضفناه هناك.
+                    maybe.add(Dg(cp.x + s.ox, cp.y, s.w, cp.h, r.dk))
+                }
             }
         }
         if (digs.isEmpty()) return emptyList()
@@ -274,6 +287,23 @@ object DigitCore {
             r.h = median(r.items.map { it.h })
             r.cy = r.items.sumOf { it.y + it.h / 2.0 } / r.items.size
         }
+        // إنقاذ الأرقام المترددة: رقم ترددت فيه الشبكة لكنه بارتفاع السطر نفسه
+        // وملاصق لأرقامه، هو رقم. السياق يعرف ما لا تعرفه الصورة وحدها.
+        for (r in rows) {
+            if (r.items.size < 3) continue
+            val rh = r.h
+            val x0 = r.items.minOf { it.x }
+            val x1 = r.items.maxOf { it.x + it.w }
+            for (d in maybe) {
+                if (d.h < 0.7 * rh || d.h > 1.35 * rh) continue
+                val cy = d.y + d.h / 2.0
+                if (Math.abs(cy - r.cy) > 0.4 * rh) continue
+                if (d.x + d.w < x0 - rh || d.x > x1 + rh) continue
+                val clash = r.items.any { d.x < it.x + it.w && it.x < d.x + d.w }
+                if (!clash) r.items.add(d)
+            }
+            r.items.sortBy { it.x }
+        }
         val out = ArrayList<String>()
         for (r in rows) {
             val rh = r.h
@@ -284,14 +314,7 @@ object DigitCore {
             }
             val items = ArrayList<Item>()
             for (d in r.items) {
-                if (d.h >= 0.6 * rh && d.h <= 1.5 * rh) {
-                    // النموذج يتعلّم شكل الرقم بعد تصغيره لمربّع ثابت، فيضيع الحجم،
-                    // و«٠» و«٥» دائرتان متشابهتان. لكن في الأرقام العربية والفارسية
-                    // الصفر نقطة صغيرة دائماً، فدائرة بكامل ارتفاع السطر هي «٥».
-                    var k = d.k
-                    if (k == 0 && d.h >= 0.75 * rh) k = 5
-                    items.add(Item(d.x, d.w, '0' + k, d.y + d.h / 2.0))
-                }
+                if (d.h >= 0.6 * rh && d.h <= 1.5 * rh) items.add(Item(d.x, d.w, '0' + d.k, d.y + d.h / 2.0))
             }
             // الصفر العربي «٠» نقطة صغيرة بين الأرقام (مرّتان حتى تُلتقط النقاط المتتالية مثل ٠٠)
             for (pass in 0..1) {
