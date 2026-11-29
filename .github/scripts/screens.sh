@@ -134,31 +134,30 @@ done
 adb exec-out screencap -p > shots/20-picker.png
 
 # المنتقي قد يفتح على «الأخيرة» أو يحتاج فتح الدرج ثم التنزيلات
-# منتقي الصور الحديث يعرض مربّعات بلا أسماء؛ أسهل وأضمن أن نمر عبر
-# «Browse» إلى متصفح الملفات حيث يظهر اسم الملف نصاً يمكن الضغط عليه.
+# منتقي صور أندرويد معزول ولا تقرأ أداة الفحص محتواه، لكن اللقطة تعمل.
+# لذلك نضغط على موضع أول صورة في الشبكة، ونتحقق من النتيجة لا من الضغط.
 pick_file () {
-  adb shell rm -f /sdcard/p.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/p.xml >/dev/null 2>&1
-  local X; X=$(adb shell cat /sdcard/p.xml 2>/dev/null)
-  case "$X" in *sign.jpg*) tap_text "sign.jpg" && return 0 ;; esac
-  tap_contains 'text="Browse' || adb shell input keyevent 4
-  sleep 4
-  for TRY in 1 2 3; do
-    adb shell rm -f /sdcard/p2.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/p2.xml >/dev/null 2>&1
-    X=$(adb shell cat /sdcard/p2.xml 2>/dev/null)
-    case "$X" in *sign.jpg*) tap_contains 'sign.jpg' && return 0 ;; esac
-    case "$TRY" in
-      1) tap_contains 'content-desc="Show roots' || tap_contains 'Show roots' ;;
-      2) tap_contains 'Pictures' || tap_contains 'Images' ;;
-      3) tap_contains 'sdk_gphone' || tap_contains 'Internal' ;;
+  local SZ W H
+  SZ=$(adb shell wm size 2>/dev/null | grep -o '[0-9]*x[0-9]*' | head -1)
+  W=${SZ%x*}; H=${SZ#*x}
+  [ -z "$W" ] && W=1080 && H=2400
+  echo "    شاشة المحاكي: ${W}x${H}"
+  # مواضع مرشّحة لأول صورة: الشبكة تبدأ تحت عنوان الورقة
+  for POS in "$((W*17/100)) $((H*52/100))" "$((W*17/100)) $((H*45/100))" \
+             "$((W*50/100)) $((H*52/100))" "$((W*17/100)) $((H*62/100))"; do
+    set -- $POS
+    echo "    أضغط عند $1,$2"
+    adb shell input tap "$1" "$2"
+    sleep 6
+    local TOPX; TOPX=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 topResumedActivity || true)
+    case "$TOPX" in
+      *"$CLSPKG.ScanActivity"*) echo "    رجعنا للماسح: الصورة اختيرت"; return 0 ;;
     esac
-    sleep 3
   done
-  echo "    بنية المنتقي:"
-  echo "$X" | tr '>' '\n' | grep -oE 'text="[^"]{2,30}"' | sort -u | head -12 | sed 's/^/      /'
   return 1
 }
 if pick_file; then
-  sleep 9
+  sleep 12
   adb exec-out screencap -p > shots/21-scan-result.png
   adb shell rm -f /sdcard/r.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/r.xml >/dev/null 2>&1
   R=$(adb shell cat /sdcard/r.xml 2>/dev/null | grep -o "0770 015 5711\|07700155711" | head -1)
