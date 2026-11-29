@@ -128,15 +128,21 @@ adb exec-out screencap -p > shots/12-scan-settled.png
 
 # ============ الماسح على صورة حقيقية عبر «من الصور» ============
 echo "===== SCANNER FROM GALLERY ====="
-adb push .github/fixtures/sign.jpg /sdcard/Download/sign.jpg >/dev/null 2>&1
 adb push .github/fixtures/sign.jpg /sdcard/Pictures/sign.jpg >/dev/null 2>&1
-# تسجيل الصورة في مكتبة الوسائط حتى تظهر للمنتقي
-adb shell content insert --uri content://media/external/images/media \
-  --bind _data:s:/sdcard/Pictures/sign.jpg \
-  --bind mime_type:s:image/jpeg \
-  --bind _display_name:s:sign.jpg >/dev/null 2>&1
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
-  -d file:///sdcard/Pictures/sign.jpg >/dev/null 2>&1
+adb push .github/fixtures/sign.jpg /sdcard/DCIM/Camera/sign.jpg >/dev/null 2>&1
+# منتقي الصور الحديث يقرأ من مكتبة الوسائط فقط، فلا بد من فهرسة الملف
+adb shell content call --uri content://media --method scan_file --arg /sdcard/Pictures/sign.jpg 2>&1 | head -2
+adb shell content call --uri content://media/external --method scan_volume --arg external_primary 2>&1 | head -2
+sleep 4
+INDEXED=$(adb shell content query --uri content://media/external/images/media \
+  --projection _display_name 2>/dev/null | grep -c "sign.jpg" || true)
+echo "الصورة في مكتبة الوسائط: $INDEXED"
+if [ "$INDEXED" = "0" ]; then
+  echo "::warning::لم تُفهرس الصورة؛ سأحاول عبر تطبيق الصور"
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
+    -d file:///sdcard/Pictures/sign.jpg >/dev/null 2>&1
+  sleep 4
+fi
 
 dismiss_dialogs
 adb shell am start -n "$PKG/$CLSPKG.ScanActivity" >/dev/null 2>&1
@@ -146,20 +152,27 @@ sleep 4
 adb exec-out screencap -p > shots/20-picker.png
 
 # المنتقي قد يفتح على «الأخيرة» أو يحتاج فتح الدرج ثم التنزيلات
+# المنتقي الحديث يعرض الصور كمربّعات بلا نص، فنضغط أول مربّع في الشبكة
 pick_file () {
-  for TRY in 1 2 3; do
-    adb shell uiautomator dump /sdcard/p.xml >/dev/null 2>&1
-    local X; X=$(adb shell cat /sdcard/p.xml 2>/dev/null)
-    case "$X" in
-      *sign.jpg*) tap_text "sign.jpg" && return 0 ;;
-    esac
-    case "$TRY" in
-      1) tap_text "Show roots" >/dev/null 2>&1 || adb shell input tap 60 150 ;;
-      2) tap_text "Downloads" >/dev/null 2>&1 || tap_text "Images" >/dev/null 2>&1 ;;
-      3) tap_text "Pictures" >/dev/null 2>&1 ;;
-    esac
-    sleep 3
-  done
+  adb shell uiautomator dump /sdcard/p.xml >/dev/null 2>&1
+  local X; X=$(adb shell cat /sdcard/p.xml 2>/dev/null)
+  case "$X" in *sign.jpg*) tap_text "sign.jpg" && return 0 ;; esac
+  # أول عنصر قابل للضغط داخل شبكة الصور
+  local B
+  B=$(echo "$X" | tr '>' '\n' | grep -F 'class="android.widget.ImageView"' \
+      | grep -F 'clickable="true"' | grep -o 'bounds="[^"]*"' | head -1)
+  [ -z "$B" ] && B=$(echo "$X" | tr '>' '\n' | grep -F 'clickable="true"' \
+      | grep -o 'bounds="\[[0-9]*,[5-9][0-9][0-9]\]\[[0-9]*,[0-9]*\]"' | head -1)
+  if [ -n "$B" ]; then
+    local N; N=$(echo "$B" | grep -o '[0-9]\+')
+    local X1 Y1 X2 Y2
+    X1=$(echo "$N" | sed -n 1p); Y1=$(echo "$N" | sed -n 2p)
+    X2=$(echo "$N" | sed -n 3p); Y2=$(echo "$N" | sed -n 4p)
+    echo "    أضغط الصورة عند $(( (X1+X2)/2 )),$(( (Y1+Y2)/2 ))"
+    adb shell input tap $(( (X1+X2)/2 )) $(( (Y1+Y2)/2 ))
+    sleep 2
+    return 0
+  fi
   return 1
 }
 if pick_file; then
@@ -188,13 +201,15 @@ HOLDER=$(adb shell cmd role get-role-holders android.app.role.DIALER 2>/dev/null
 echo "تطبيق الهاتف الافتراضي: $HOLDER"
 case "$HOLDER" in
   *"$PKG"*)
-    adb emu gsm call 07700155711 >/dev/null 2>&1
-    sleep 6
+    echo "    gsm call: $(adb emu gsm call 07700155711 2>&1 | head -2)"
+    sleep 8
+    adb shell dumpsys telecom 2>/dev/null | grep -aiE "mCallState|Call id|InCallService|mIsDefaultDialer" | head -6 | sed 's/^/    /'
+
     adb exec-out screencap -p > shots/22-incoming.png
     TOPC=$(adb shell dumpsys activity activities | grep -m1 topResumedActivity || true)
     echo "    أثناء الرنين: $TOPC"
-    adb emu gsm cancel 07700155711 >/dev/null 2>&1
-    sleep 7
+    echo "    gsm cancel: $(adb emu gsm cancel 07700155711 2>&1 | head -2)"
+    sleep 8
     adb exec-out screencap -p > shots/23-postcall.png
     adb shell uiautomator dump /sdcard/c.xml >/dev/null 2>&1
     P=$(adb shell cat /sdcard/c.xml 2>/dev/null | grep -o "0770 015 5711\|07700155711" | head -1)
