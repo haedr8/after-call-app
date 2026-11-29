@@ -58,6 +58,7 @@ class ScanActivity : ComponentActivity() {
 
     private val mlk = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     @Volatile private var arabic: DigitOcr? = null
+    private var polarity = 0
     private val camExec = Executors.newSingleThreadExecutor()
     private val tessExec = Executors.newSingleThreadExecutor()
     private val tessBusy = AtomicBoolean(false)
@@ -323,9 +324,12 @@ class ScanActivity : ComponentActivity() {
         if (throttle && !manual && now - lastTess < 650) return
         if (!tessBusy.compareAndSet(false, true)) return
         lastTess = now
+        // نبدّل بين الحبر الغامق والأرقام البيضاء لقطةً بلقطة: نفس زمن اللقطة،
+        // ويلتقط الشكلين خلال لقطتين. اللقطة اليدوية تجرّب الشكلين معاً.
+        val flip = if (manual) null else (polarity++ % 2 == 1)
         tessExec.execute {
             try {
-                val txt = ar.read(bmp).joinToString("\n")
+                val txt = ar.read(bmp, invert = flip).joinToString("\n")
                 val nums = PhoneScan.findAll(applicationContext, txt)
                 ui.post {
                     onNumbers(nums)
