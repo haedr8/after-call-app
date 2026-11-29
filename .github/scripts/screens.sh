@@ -143,8 +143,8 @@ pick_file () {
   [ -z "$W" ] && W=1080 && H=2400
   echo "    شاشة المحاكي: ${W}x${H}"
   # مواضع مرشّحة لأول صورة: الشبكة تبدأ تحت عنوان الورقة
-  for POS in "$((W*17/100)) $((H*52/100))" "$((W*17/100)) $((H*45/100))" \
-             "$((W*50/100)) $((H*52/100))" "$((W*17/100)) $((H*62/100))"; do
+  for POS in "$((W*17/100)) $((H*62/100))" "$((W*17/100)) $((H*52/100))" \
+             "$((W*50/100)) $((H*62/100))" "$((W*17/100)) $((H*45/100))"; do
     set -- $POS
     echo "    أضغط عند $1,$2"
     adb shell input tap "$1" "$2"
@@ -157,10 +157,22 @@ pick_file () {
   return 1
 }
 if pick_file; then
-  sleep 12
+  # قراءة صورة كاملة من المعرض تستغرق وقتاً: ننتظر انتهاءها لا مهلة ثابتة
+  R=""
+  for W2 in $(seq 1 14); do
+    sleep 3
+    adb shell rm -f /sdcard/r.xml >/dev/null 2>&1
+    adb shell uiautomator dump /sdcard/r.xml >/dev/null 2>&1
+    X2=$(adb shell cat /sdcard/r.xml 2>/dev/null)
+    R=$(echo "$X2" | grep -o "0770 015 5711\|07700155711" | head -1)
+    [ -n "$R" ] && break
+    case "$X2" in
+      *"جارٍ قراءة الصورة"*) ;;                 # ما زال يقرأ
+      *) [ "$W2" -ge 4 ] && break ;;            # انتهى بلا نتيجة
+    esac
+  done
+  echo "    انتظرت $((W2*3)) ثانية للقراءة"
   adb exec-out screencap -p > shots/21-scan-result.png
-  adb shell rm -f /sdcard/r.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/r.xml >/dev/null 2>&1
-  R=$(adb shell cat /sdcard/r.xml 2>/dev/null | grep -o "0770 015 5711\|07700155711" | head -1)
   if [ -n "$R" ]; then
     echo "الماسح قرأ الرقم من الصورة: $R"
   else
