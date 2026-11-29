@@ -46,7 +46,9 @@ object PhoneScan {
     private fun iraqi(d0: String, plus: Boolean): String? {
         val d = d0
         if (d.length == 11 && d.startsWith("0") && iq.matches(d.drop(1))) return d
-        if (d.length == 10 && !plus && iq.matches(d)) return "0$d"
+        // عشر خانات تبدأ بـ 7: عراقي دائماً. مفتاح الدولة 7 (روسيا وكازاخستان)
+        // يحتاج 11 خانة، فلا يمكن أن يكون هذا رقماً روسياً حتى لو سبقه + أو 00.
+        if (d.length == 10 && iq.matches(d)) return "0$d"
         val e = if (d.startsWith("0964")) d.drop(1) else d
         if (e.startsWith("964")) {
             val rest = e.drop(3).removePrefix("0")
@@ -79,7 +81,8 @@ object PhoneScan {
                 }
                 return null
             }
-            if (d.length >= 9) return "+$d"
+            // لا تحقق متاح: نرفض بدل أن نخمّن مفتاح دولة
+            return null
         }
         return null
     }

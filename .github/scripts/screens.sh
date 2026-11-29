@@ -18,12 +18,44 @@ for P in CAMERA READ_CONTACTS WRITE_CONTACTS READ_CALL_LOG WRITE_CALL_LOG \
   adb shell pm grant $PKG android.permission.$P 2>/dev/null
 done
 
+tap_text () { # يضغط على الزر الذي يحمل هذا النص
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  local B
+  B=$(adb shell cat /sdcard/ui.xml 2>/dev/null \
+      | tr '>' '\n' | grep -F "text=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1)
+  if [ -z "$B" ]; then echo "::warning::لم أجد الزر $1"; return 1; fi
+  local N; N=$(echo "$B" | grep -o '[0-9]\+')
+  local X1 Y1 X2 Y2
+  X1=$(echo "$N" | sed -n 1p); Y1=$(echo "$N" | sed -n 2p)
+  X2=$(echo "$N" | sed -n 3p); Y2=$(echo "$N" | sed -n 4p)
+  adb shell input tap $(( (X1+X2)/2 )) $(( (Y1+Y2)/2 ))
+  sleep 1
+}
+
+# نوافذ النظام («التطبيق لا يستجيب») تغطي شاشتنا وتفسد اللقطات والضغط
+dismiss_dialogs () {
+  for _ in 1 2 3; do
+    adb shell uiautomator dump /sdcard/d.xml >/dev/null 2>&1
+    local X; X=$(adb shell cat /sdcard/d.xml 2>/dev/null)
+    case "$X" in
+      *"isn't responding"*|*"has stopped"*|*"keeps stopping"*)
+        echo "    (أغلقت نافذة نظام)"
+        tap_text "Wait" >/dev/null 2>&1 || tap_text "Close app" >/dev/null 2>&1 || adb shell input keyevent 4
+        sleep 2 ;;
+      *) return 0 ;;
+    esac
+  done
+}
+
+# مهلة حتى تهدأ واجهة المحاكي بعد الإقلاع
+sleep 15
 adb logcat -c
 
 shot () { # اسم_الشاشة  الصنف  [إضافات]
   local NAME="$1"; shift
   local CLS="$1"; shift
   echo "--- $NAME ($CLS)"
+  dismiss_dialogs
   local OUT; OUT=$(adb shell am start -W -n "$PKG/$CLSPKG.$CLS" "$@" 2>&1)
   echo "$OUT" | grep -aE "Status|Error|Exception|Warning" | sed 's/^/    /'
   case "$OUT" in
@@ -55,27 +87,22 @@ shot 09-postcall   CallDialogActivity --es number 07701234567 --es name "زبو�
 shot 10-postcall-nonum CallDialogActivity
 
 # ---- ضغط فعلي على أزرار لوحة الأرقام (لمس حقيقي، لا مفاتيح وهمية) ----
-tap_text () { # يضغط على الزر الذي يحمل هذا النص
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  local B
-  B=$(adb shell cat /sdcard/ui.xml 2>/dev/null \
-      | tr '>' '\n' | grep -F "text=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1)
-  if [ -z "$B" ]; then echo "::warning::لم أجد الزر $1"; return 1; fi
-  local N; N=$(echo "$B" | grep -o '[0-9]\+')
-  local X1 Y1 X2 Y2
-  X1=$(echo "$N" | sed -n 1p); Y1=$(echo "$N" | sed -n 2p)
-  X2=$(echo "$N" | sed -n 3p); Y2=$(echo "$N" | sed -n 4p)
-  adb shell input tap $(( (X1+X2)/2 )) $(( (Y1+Y2)/2 ))
-  sleep 1
-}
-
 echo "--- 11-dialer-typed (ضغط أزرار حقيقي)"
 adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1
 sleep 3
-for D in 0 7 7 0 1 2 3 4 5 6 7; do tap_text "$D"; done
-sleep 2
-adb exec-out screencap -p > shots/11-dialer-typed.png
-TYPED=$(adb shell uiautomator dump /sdcard/u2.xml >/dev/null 2>&1; adb shell cat /sdcard/u2.xml 2>/dev/null | grep -o '07701234567' | head -1)
+TYPED=""
+for ATTEMPT in 1 2; do
+  dismiss_dialogs
+  adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1
+  sleep 3
+  for D in 0 7 7 0 1 2 3 4 5 6 7; do tap_text "$D"; done
+  sleep 2
+  adb exec-out screencap -p > shots/11-dialer-typed.png
+  TYPED=$(adb shell uiautomator dump /sdcard/u2.xml >/dev/null 2>&1; adb shell cat /sdcard/u2.xml 2>/dev/null | grep -o '07701234567' | head -1)
+  [ "$TYPED" = "07701234567" ] && break
+  echo "    (محاولة $ATTEMPT لم تنجح، أعيد)"
+  adb shell input keyevent 4 >/dev/null 2>&1
+done
 if [ "$TYPED" = "07701234567" ]; then
   echo "    لوحة الأرقام سجّلت 07701234567"
 else
