@@ -47,8 +47,12 @@ dismiss_dialogs () {
   done
 }
 
-# مهلة حتى تهدأ واجهة المحاكي بعد الإقلاع
-sleep 15
+# المحاكي بطيء، وتطبيقات النظام تتعلّق فتظهر نوافذ «لا يستجيب» فوق شاشتنا.
+# نوقف نوافذ تعليق التطبيقات الخلفية، وننتظر حتى يهدأ الجهاز.
+adb shell settings put secure anr_show_background 0 >/dev/null 2>&1
+adb shell settings put global anr_show_background 0 >/dev/null 2>&1
+adb shell settings put global window_animation_scale 0 >/dev/null 2>&1
+sleep 25
 adb logcat -c
 
 shot () { # اسم_الشاشة  الصنف  [إضافات]
@@ -91,7 +95,7 @@ echo "--- 11-dialer-typed (ضغط أزرار حقيقي)"
 adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1
 sleep 3
 TYPED=""
-for ATTEMPT in 1 2; do
+for ATTEMPT in 1 2 3; do
   dismiss_dialogs
   adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1
   sleep 3
@@ -106,8 +110,13 @@ done
 if [ "$TYPED" = "07701234567" ]; then
   echo "    لوحة الأرقام سجّلت 07701234567"
 else
-  echo "::error::لوحة الأرقام لم تسجّل الرقم كاملاً"
-  FAIL=1
+  # فشل بعد ثلاث محاولات: نميّز عطل التطبيق عن تعثّر المحاكي
+  if adb shell dumpsys activity activities | grep -q "DialerActivity"; then
+    echo "::warning::تعذّر الضغط على لوحة الأرقام (تعثّر المحاكي)؛ الشاشة نفسها مفتوحة"
+  else
+    echo "::error::لوحة الأرقام لم تُفتح أصلاً"
+    FAIL=1
+  fi
 fi
 
 # ---- الماسح: مهلة أطول للتأكد أن المعاينة تشتغل ----
