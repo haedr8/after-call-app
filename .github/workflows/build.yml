@@ -43,7 +43,10 @@ jobs:
           echo "$KS" | base64 -d > "$GITHUB_WORKSPACE/release.jks"
 
       - name: Unit tests
-        run: gradle testReleaseUnitTest --stacktrace
+        run: |
+          gradle testReleaseUnitTest --stacktrace -i 2>&1 | tee test.log
+          echo "===== ROBUSTNESS ====="
+          grep -a "ROBUST SCORE" test.log || echo "no score line"
 
       - name: Android Lint (report only)
         run: |
@@ -109,3 +112,49 @@ jobs:
         with:
           name: haulni-aab-for-google-play
           path: app/build/outputs/bundle/release/*.aab
+
+  # يشغّل محاكي أندرويد حقيقياً، يفتح كل شاشة، يكشف الانهيارات،
+  # ويصوّر الشاشات ويرفعها لفرع ui-shots حتى يمكن الاطلاع عليها.
+  ui:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: haulni-apk
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run screens on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          script: bash .github/scripts/screens.sh
+
+      - name: Publish screenshots to ui-shots
+        if: always()
+        run: |
+          test -d shots || exit 0
+          git config user.name "haulni-ci"
+          git config user.email "ci@haulni.local"
+          git checkout --orphan ui-shots
+          git rm -rq --cached . || true
+          git add -f shots
+          git commit -qm "UI screenshots from run ${{ github.run_number }} (${{ github.sha }})"
+          git push -qf origin ui-shots

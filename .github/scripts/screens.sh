@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# يفتح كل شاشة في التطبيق على المحاكي، يصوّرها، ويفشل إذا انهار التطبيق.
+set -uo pipefail
+PKG=com.haulni.app
+mkdir -p shots
+FAIL=0
+
+adb install -r -g apk/*.apk || { echo "install failed"; exit 1; }
+
+for P in CAMERA READ_CONTACTS WRITE_CONTACTS READ_CALL_LOG WRITE_CALL_LOG \
+         READ_PHONE_STATE CALL_PHONE POST_NOTIFICATIONS ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do
+  adb shell pm grant $PKG android.permission.$P 2>/dev/null
+done
+
+adb logcat -c
+
+shot () { # اسم_الشاشة  الصنف  [إضافات]
+  local NAME="$1"; shift
+  local CLS="$1"; shift
+  echo "--- $NAME ($CLS)"
+  adb shell am start -W -n "$PKG/$CLS" "$@" >/dev/null 2>&1
+  sleep 4
+  adb exec-out screencap -p > "shots/$NAME.png" 2>/dev/null
+  local SZ; SZ=$(stat -c%s "shots/$NAME.png" 2>/dev/null || echo 0)
+  if [ "$SZ" -lt 5000 ]; then echo "::warning::لقطة $NAME فارغة أو صغيرة ($SZ بايت)"; fi
+  local TOP; TOP=$(adb shell dumpsys activity activities | grep -m1 "topResumedActivity" || true)
+  echo "    top: $TOP"
+  case "$TOP" in
+    *"$PKG"*) ;;
+    *) echo "::warning::$NAME: التطبيق ليس في المقدمة بعد الفتح" ;;
+  esac
+}
+
+shot 01-main       .MainActivity
+shot 02-dialer     .DialerActivity
+shot 03-log        .LogActivity
+shot 04-contacts   .ContactsActivity
+shot 05-budget     .BudgetActivity
+shot 06-settings   .SettingsActivity
+shot 07-setup      .SetupActivity
+shot 08-scan       .ScanActivity
+shot 09-postcall   .CallDialogActivity --es number 07701234567 --es name "زبون تجريبي"
+shot 10-postcall-nonum .CallDialogActivity
+
+# ضغطات على لوحة الأرقام للتأكد أنها لا تتجمّد ولا تنهار
+adb shell am start -n "$PKG/.DialerActivity" >/dev/null 2>&1
+sleep 2
+for K in 0 7 7 0 1 2 3 4 5 6 7; do adb shell input keyevent $((7+K)); done
+sleep 2
+adb exec-out screencap -p > shots/11-dialer-typed.png
+
+echo "===== CRASHES ====="
+adb logcat -d -b crash > crash.txt 2>/dev/null
+if grep -q "$PKG" crash.txt; then
+  echo "::error::انهيار داخل التطبيق"
+  grep -A 25 "$PKG" crash.txt | head -60
+  FAIL=1
+else
+  echo "لا انهيارات"
+fi
+
+echo "===== APP ERRORS IN LOG ====="
+adb logcat -d | grep -E "AndroidRuntime|FATAL|ANR in" | grep -i "$PKG" | head -30 || echo "نظيف"
+
+ls -la shots/
+exit $FAIL
