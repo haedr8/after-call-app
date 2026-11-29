@@ -7,6 +7,10 @@ CLSPKG=com.aftercall.app
 mkdir -p shots
 FAIL=0
 
+# صلاحية الجذر على المحاكي حتى نفتح الشاشات غير المصدَّرة (exported=false)
+adb root >/dev/null 2>&1 || true
+adb wait-for-device
+sleep 5
 adb install -r -g apk/*.apk || { echo "install failed"; exit 1; }
 
 for P in CAMERA READ_CONTACTS WRITE_CONTACTS READ_CALL_LOG WRITE_CALL_LOG \
@@ -31,9 +35,11 @@ shot () { # اسم_الشاشة  الصنف  [إضافات]
   if [ "$SZ" -lt 5000 ]; then echo "::warning::لقطة $NAME فارغة أو صغيرة ($SZ بايت)"; fi
   local TOP; TOP=$(adb shell dumpsys activity activities | grep -m1 "topResumedActivity" || true)
   echo "    top: $TOP"
+  # MainActivity قد يحوّل إلى SetupActivity عند أول تشغيل، وهذا سلوك صحيح
   case "$TOP" in
-    *"$PKG"*) ;;
-    *) echo "::warning::$NAME: التطبيق ليس في المقدمة بعد الفتح" ;;
+    *"$CLSPKG.$CLS"*) ;;
+    *"$CLSPKG.SetupActivity"*) echo "    (حُوّل إلى شاشة الإعداد)" ;;
+    *) echo "::error::$NAME: الشاشة لم تُفتح (الظاهر: $TOP)"; FAIL=1 ;;
   esac
 }
 
