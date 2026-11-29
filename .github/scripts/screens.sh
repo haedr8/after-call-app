@@ -2,6 +2,8 @@
 # يفتح كل شاشة في التطبيق على المحاكي، يصوّرها، ويفشل إذا انهار التطبيق.
 set -uo pipefail
 PKG=com.haulni.app
+# أصناف التطبيق في حزمة أخرى غير معرّف التطبيق، فنكتب الاسم كاملاً
+CLSPKG=com.aftercall.app
 mkdir -p shots
 FAIL=0
 
@@ -18,7 +20,11 @@ shot () { # اسم_الشاشة  الصنف  [إضافات]
   local NAME="$1"; shift
   local CLS="$1"; shift
   echo "--- $NAME ($CLS)"
-  adb shell am start -W -n "$PKG/$CLS" "$@" >/dev/null 2>&1
+  local OUT; OUT=$(adb shell am start -W -n "$PKG/$CLSPKG.$CLS" "$@" 2>&1)
+  echo "$OUT" | grep -aE "Status|Error|Exception|Warning" | sed 's/^/    /'
+  case "$OUT" in
+    *Error*|*error*) echo "::error::$NAME: تعذّر فتح الشاشة"; FAIL=1 ;;
+  esac
   sleep 4
   adb exec-out screencap -p > "shots/$NAME.png" 2>/dev/null
   local SZ; SZ=$(stat -c%s "shots/$NAME.png" 2>/dev/null || echo 0)
@@ -31,19 +37,19 @@ shot () { # اسم_الشاشة  الصنف  [إضافات]
   esac
 }
 
-shot 01-main       .MainActivity
-shot 02-dialer     .DialerActivity
-shot 03-log        .LogActivity
-shot 04-contacts   .ContactsActivity
-shot 05-budget     .BudgetActivity
-shot 06-settings   .SettingsActivity
-shot 07-setup      .SetupActivity
-shot 08-scan       .ScanActivity
-shot 09-postcall   .CallDialogActivity --es number 07701234567 --es name "زبون تجريبي"
-shot 10-postcall-nonum .CallDialogActivity
+shot 01-main       MainActivity
+shot 02-dialer     DialerActivity
+shot 03-log        LogActivity
+shot 04-contacts   ContactsActivity
+shot 05-budget     BudgetActivity
+shot 06-settings   SettingsActivity
+shot 07-setup      SetupActivity
+shot 08-scan       ScanActivity
+shot 09-postcall   CallDialogActivity --es number 07701234567 --es name "زبون تجريبي"
+shot 10-postcall-nonum CallDialogActivity
 
 # ضغطات على لوحة الأرقام للتأكد أنها لا تتجمّد ولا تنهار
-adb shell am start -n "$PKG/.DialerActivity" >/dev/null 2>&1
+adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1
 sleep 2
 for K in 0 7 7 0 1 2 3 4 5 6 7; do adb shell input keyevent $((7+K)); done
 sleep 2
