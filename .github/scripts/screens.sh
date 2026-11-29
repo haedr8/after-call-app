@@ -94,6 +94,78 @@ shot () { # اسم_الشاشة  الصنف  [إضافات]
   esac
 }
 
+# ============ الماسح على صورة حقيقية عبر «من الصور» ============
+echo "===== SCANNER FROM GALLERY ====="
+adb push .github/fixtures/sign.jpg /sdcard/Pictures/sign.jpg >/dev/null 2>&1
+adb push .github/fixtures/sign.jpg /sdcard/DCIM/Camera/sign.jpg >/dev/null 2>&1
+# منتقي الصور الحديث يقرأ من مكتبة الوسائط فقط، فلا بد من فهرسة الملف
+adb shell content call --uri content://media --method scan_file --arg /sdcard/Pictures/sign.jpg 2>&1 | head -2
+adb shell content call --uri content://media/external --method scan_volume --arg external_primary 2>&1 | head -2
+sleep 4
+INDEXED=$(adb shell content query --uri content://media/external/images/media \
+  --projection _display_name 2>/dev/null | grep -c "sign.jpg" || true)
+echo "الصورة في مكتبة الوسائط: $INDEXED"
+if [ "$INDEXED" = "0" ]; then
+  echo "::warning::لم تُفهرس الصورة؛ سأحاول عبر تطبيق الصور"
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
+    -d file:///sdcard/Pictures/sign.jpg >/dev/null 2>&1
+  sleep 4
+fi
+
+OPENED=0
+for TRY in 1 2 3; do
+  dismiss_dialogs
+  adb shell am start -n "$PKG/$CLSPKG.ScanActivity" >/dev/null 2>&1
+  sleep 6
+  dismiss_dialogs
+  if tap_text "من الصور"; then OPENED=1; break; fi
+  echo "    (محاولة $TRY لفتح الماسح لم تنجح)"
+done
+[ "$OPENED" = "0" ] && echo "::warning::تعذّر فتح الماسح للضغط على «من الصور»"
+sleep 4
+adb exec-out screencap -p > shots/20-picker.png
+
+# المنتقي قد يفتح على «الأخيرة» أو يحتاج فتح الدرج ثم التنزيلات
+# منتقي الصور الحديث يعرض مربّعات بلا أسماء؛ أسهل وأضمن أن نمر عبر
+# «Browse» إلى متصفح الملفات حيث يظهر اسم الملف نصاً يمكن الضغط عليه.
+pick_file () {
+  adb shell uiautomator dump /sdcard/p.xml >/dev/null 2>&1
+  local X; X=$(adb shell cat /sdcard/p.xml 2>/dev/null)
+  case "$X" in *sign.jpg*) tap_text "sign.jpg" && return 0 ;; esac
+  tap_contains 'text="Browse' || adb shell input keyevent 4
+  sleep 4
+  for TRY in 1 2 3; do
+    adb shell uiautomator dump /sdcard/p2.xml >/dev/null 2>&1
+    X=$(adb shell cat /sdcard/p2.xml 2>/dev/null)
+    case "$X" in *sign.jpg*) tap_contains 'sign.jpg' && return 0 ;; esac
+    case "$TRY" in
+      1) tap_contains 'content-desc="Show roots' || tap_contains 'Show roots' ;;
+      2) tap_contains 'Pictures' || tap_contains 'Images' ;;
+      3) tap_contains 'sdk_gphone' || tap_contains 'Internal' ;;
+    esac
+    sleep 3
+  done
+  echo "    بنية المنتقي:"
+  echo "$X" | tr '>' '\n' | grep -oE 'text="[^"]{2,30}"' | sort -u | head -12 | sed 's/^/      /'
+  return 1
+}
+if pick_file; then
+  sleep 9
+  adb exec-out screencap -p > shots/21-scan-result.png
+  adb shell uiautomator dump /sdcard/r.xml >/dev/null 2>&1
+  R=$(adb shell cat /sdcard/r.xml 2>/dev/null | grep -o "0770 015 5711\|07700155711" | head -1)
+  if [ -n "$R" ]; then
+    echo "الماسح قرأ الرقم من الصورة: $R"
+  else
+    echo "::error::الماسح لم يقرأ الرقم من الصورة الحقيقية"
+    adb shell cat /sdcard/r.xml 2>/dev/null | grep -oE 'text="[^"]{3,40}"' | head -12
+    FAIL=1
+  fi
+else
+  echo "::warning::تعذّر اختيار الصورة من المنتقي (شكل المنتقي مختلف)"
+  adb exec-out screencap -p > shots/21-picker-stuck.png
+fi
+
 shot 01-main       MainActivity
 shot 02-dialer     DialerActivity
 shot 03-log        LogActivity
@@ -141,108 +213,59 @@ sleep 10
 adb exec-out screencap -p > shots/12-scan-settled.png
 
 
-# ============ الماسح على صورة حقيقية عبر «من الصور» ============
-echo "===== SCANNER FROM GALLERY ====="
-adb push .github/fixtures/sign.jpg /sdcard/Pictures/sign.jpg >/dev/null 2>&1
-adb push .github/fixtures/sign.jpg /sdcard/DCIM/Camera/sign.jpg >/dev/null 2>&1
-# منتقي الصور الحديث يقرأ من مكتبة الوسائط فقط، فلا بد من فهرسة الملف
-adb shell content call --uri content://media --method scan_file --arg /sdcard/Pictures/sign.jpg 2>&1 | head -2
-adb shell content call --uri content://media/external --method scan_volume --arg external_primary 2>&1 | head -2
-sleep 4
-INDEXED=$(adb shell content query --uri content://media/external/images/media \
-  --projection _display_name 2>/dev/null | grep -c "sign.jpg" || true)
-echo "الصورة في مكتبة الوسائط: $INDEXED"
-if [ "$INDEXED" = "0" ]; then
-  echo "::warning::لم تُفهرس الصورة؛ سأحاول عبر تطبيق الصور"
-  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
-    -d file:///sdcard/Pictures/sign.jpg >/dev/null 2>&1
-  sleep 4
-fi
-
-dismiss_dialogs
-adb shell am start -n "$PKG/$CLSPKG.ScanActivity" >/dev/null 2>&1
-sleep 5
-tap_text "من الصور" || echo "::warning::لم أجد زر «من الصور»"
-sleep 4
-adb exec-out screencap -p > shots/20-picker.png
-
-# المنتقي قد يفتح على «الأخيرة» أو يحتاج فتح الدرج ثم التنزيلات
-# منتقي الصور الحديث يعرض مربّعات بلا أسماء؛ أسهل وأضمن أن نمر عبر
-# «Browse» إلى متصفح الملفات حيث يظهر اسم الملف نصاً يمكن الضغط عليه.
-pick_file () {
-  adb shell uiautomator dump /sdcard/p.xml >/dev/null 2>&1
-  local X; X=$(adb shell cat /sdcard/p.xml 2>/dev/null)
-  case "$X" in *sign.jpg*) tap_text "sign.jpg" && return 0 ;; esac
-  tap_contains 'text="Browse' || adb shell input keyevent 4
-  sleep 4
-  for TRY in 1 2 3; do
-    adb shell uiautomator dump /sdcard/p2.xml >/dev/null 2>&1
-    X=$(adb shell cat /sdcard/p2.xml 2>/dev/null)
-    case "$X" in *sign.jpg*) tap_contains 'sign.jpg' && return 0 ;; esac
-    case "$TRY" in
-      1) tap_contains 'content-desc="Show roots' || tap_contains 'Show roots' ;;
-      2) tap_contains 'Pictures' || tap_contains 'Images' ;;
-      3) tap_contains 'sdk_gphone' || tap_contains 'Internal' ;;
-    esac
-    sleep 3
-  done
-  echo "    بنية المنتقي:"
-  echo "$X" | tr '>' '\n' | grep -oE 'text="[^"]{2,30}"' | sort -u | head -12 | sed 's/^/      /'
-  return 1
-}
-if pick_file; then
-  sleep 9
-  adb exec-out screencap -p > shots/21-scan-result.png
-  adb shell uiautomator dump /sdcard/r.xml >/dev/null 2>&1
-  R=$(adb shell cat /sdcard/r.xml 2>/dev/null | grep -o "0770 015 5711\|07700155711" | head -1)
-  if [ -n "$R" ]; then
-    echo "الماسح قرأ الرقم من الصورة: $R"
-  else
-    echo "::error::الماسح لم يقرأ الرقم من الصورة الحقيقية"
-    adb shell cat /sdcard/r.xml 2>/dev/null | grep -oE 'text="[^"]{3,40}"' | head -12
-    FAIL=1
-  fi
-else
-  echo "::warning::تعذّر اختيار الصورة من المنتقي (شكل المنتقي مختلف)"
-  adb exec-out screencap -p > shots/21-picker-stuck.png
-fi
-
-# ============ مكالمة وهمية ونافذة ما بعد المكالمة ============
+# ============ مكالمة وهمية كاملة: رنين ← رد ← إنهاء ← نافذة ما بعد المكالمة ============
 echo "===== SIMULATED CALL ====="
 adb shell input keyevent 3 >/dev/null 2>&1
 adb shell cmd role add-role-holder android.app.role.DIALER $PKG >/dev/null 2>&1
-# تعيين الدور لا يجعل Telecom يربط خدمة المكالمات؛ هذا الأمر هو الصحيح
 echo "    telecom set-default-dialer: $(adb shell telecom set-default-dialer $PKG 2>&1 | head -1)"
 sleep 4
 HOLDER=$(adb shell telecom get-default-dialer 2>/dev/null)
-echo "تطبيق الهاتف الافتراضي حسب telecom: $HOLDER"
-[ -z "$HOLDER" ] && HOLDER=$(adb shell cmd role get-role-holders android.app.role.DIALER 2>/dev/null)
+echo "تطبيق الهاتف الافتراضي: $HOLDER"
 case "$HOLDER" in
   *"$PKG"*)
-    echo "    gsm call: $(adb emu gsm call 07700155711 2>&1 | head -2)"
+    adb logcat -c
+    adb emu gsm call 07700155711 >/dev/null 2>&1
     sleep 8
-    echo "    --- خدمات المكالمات المربوطة ---"
-    adb shell dumpsys telecom 2>/dev/null | sed -n '/InCalls registered/,/^$/p' | head -14 | sed 's/^/    /'
-    echo "    --- هل استلم التطبيق المكالمة؟ ---"
-    adb logcat -d 2>/dev/null | grep -a "$PKG" | tail -8 | sed 's/^/    /'
-    echo "    --- الإشعارات ---"
-    adb shell dumpsys notification --noredact 2>/dev/null | grep -a "$PKG" | head -4 | sed 's/^/    /'
-
     adb exec-out screencap -p > shots/22-incoming.png
-    TOPC=$(adb shell dumpsys activity activities | grep -m1 topResumedActivity || true)
-    echo "    أثناء الرنين: $TOPC"
-    echo "    gsm cancel: $(adb emu gsm cancel 07700155711 2>&1 | head -2)"
-    sleep 8
-    adb exec-out screencap -p > shots/23-postcall.png
+
+    # 1) هل ربط النظام خدمة المكالمات مال التطبيق؟
+    if adb shell dumpsys telecom 2>/dev/null | grep -aq "Default-Dialer: BindingConnection \[connected, bound, \[ComponentInfo{$PKG"; then
+      echo "خدمة المكالمات مربوطة بالنظام"
+    else
+      echo "::error::خدمة المكالمات لم تُربط رغم أن التطبيق هو الهاتف الافتراضي"
+      FAIL=1
+    fi
+
+    # 2) هل استلم التطبيق المكالمة وأظهر إشعار الرنين؟
+    if adb shell dumpsys notification --noredact 2>/dev/null | grep -aq "pkg=$PKG.*category=call"; then
+      echo "إشعار المكالمة الواردة ظهر"
+    else
+      echo "::error::التطبيق لم يُظهر إشعار المكالمة الواردة"
+      FAIL=1
+    fi
+
+    # 3) نرد على المكالمة ثم ننهيها، مثل مكالمة حقيقية
+    adb emu gsm accept 07700155711 >/dev/null 2>&1
+    sleep 5
+    adb exec-out screencap -p > shots/23-active.png
+    adb emu gsm cancel 07700155711 >/dev/null 2>&1
+    sleep 10
+    adb exec-out screencap -p > shots/24-postcall.png
+
+    # 4) هل ظهرت نافذة ما بعد المكالمة بالرقم؟
+    TOPD=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 topResumedActivity || true)
+    echo "    بعد الإنهاء: $TOPD"
     adb shell uiautomator dump /sdcard/c.xml >/dev/null 2>&1
     P=$(adb shell cat /sdcard/c.xml 2>/dev/null | grep -o "0770 015 5711\|07700155711" | head -1)
     if [ -n "$P" ]; then
       echo "نافذة ما بعد المكالمة ظهرت بالرقم: $P"
+    elif echo "$TOPD" | grep -q CallDialogActivity; then
+      echo "::warning::نافذة ما بعد المكالمة ظهرت لكن الرقم غير ظاهر بالنص"
     else
-      echo "::warning::لم تظهر نافذة ما بعد المكالمة بالرقم المتوقع"
-      adb shell cat /sdcard/c.xml 2>/dev/null | grep -oE 'text="[^"]{3,40}"' | head -12
+      echo "::warning::لم تظهر نافذة ما بعد المكالمة (قد يمنعها النظام من الخلفية على المحاكي)"
+      adb logcat -d 2>/dev/null | grep -aiE "$PKG.*(background|BAL|abort)" | tail -4 | sed 's/^/    /'
     fi ;;
-  *) echo "::warning::تعذّر جعل التطبيق هاتفاً افتراضياً على المحاكي؛ تخطّي اختبار المكالمة" ;;
+  *) echo "::warning::تعذّر جعل التطبيق هاتفاً افتراضياً؛ تخطّي اختبار المكالمة" ;;
 esac
 
 echo "===== CRASHES ====="
