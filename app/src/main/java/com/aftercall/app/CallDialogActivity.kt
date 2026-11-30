@@ -292,6 +292,8 @@ class CallDialogActivity : Activity() {
         et.setText(a.text)
         box.addView(et)
 
+        lateinit var dlg: AlertDialog
+
         if (a.hasLoc) {
             val when_ = if (a.at > 0) {
                 android.text.format.DateUtils.getRelativeTimeSpanString(
@@ -310,7 +312,6 @@ class CallDialogActivity : Activity() {
             saveAddrHere()
         }, T.gap(this, 8))
 
-        lateinit var dlg: AlertDialog
         val b = T.dialog(this)
             .setTitle("عنوان هذا الزبون")
             .setView(box)
