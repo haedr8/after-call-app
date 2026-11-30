@@ -36,6 +36,7 @@ class CallDialogActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        T.sync(this)
         number = Store.cleanPhone(intent.getStringExtra("number") ?: "")
         name = intent.getStringExtra("name") ?: ""
         build()
@@ -77,7 +78,7 @@ class CallDialogActivity : Activity() {
             root.addView(head)
 
             val nv = T.label(this, "", 14f, T.WARN, true)
-            nv.background = T.shape(this, 0xFFFEF3C7.toInt(), 12)
+            nv.background = T.shape(this, T.AMBER, 12)
             nv.setPadding(dp(12), dp(8), dp(12), dp(8))
             T.iconStart(this, nv, R.drawable.ic_note, T.WARN, 18)
             noteView = nv

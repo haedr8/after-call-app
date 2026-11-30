@@ -30,6 +30,8 @@ class DialerActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        T.sync(this)
+        Ui.bars(this)
         val d = intent?.data
         if (intent?.action == Intent.ACTION_DIAL && !Phone.isDefault(this) && Phone.forwardDial(this, d)) {
             finish()

@@ -41,6 +41,7 @@ class InCallActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        T.sync(this)
         window.addFlags(
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or

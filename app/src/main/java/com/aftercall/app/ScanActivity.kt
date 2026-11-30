@@ -79,6 +79,7 @@ class ScanActivity : ComponentActivity() {
     // ---------- شاشة ----------
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        T.sync(this)
         val root = FrameLayout(this)
         root.setBackgroundColor(0xFF000000.toInt())
         preview = PreviewView(this)

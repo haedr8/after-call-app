@@ -63,6 +63,8 @@ class ContactsActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        T.sync(this)
+        Ui.bars(this)
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(T.BG)

@@ -49,6 +49,8 @@ class LogActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        T.sync(this)
+        Ui.bars(this)
         if (!Phone.granted(this, Manifest.permission.READ_CALL_LOG)) {
             noPermission()
             return
@@ -137,7 +139,7 @@ class LogActivity : Activity() {
     private fun kind(e: Entry): Triple<String, Int, String> = when (e.type) {
         CallLog.Calls.INCOMING_TYPE -> Triple("\u2199", T.OK, "واردة")
         CallLog.Calls.OUTGOING_TYPE -> Triple("\u2197", T.TEAL, "صادرة")
-        CallLog.Calls.MISSED_TYPE -> Triple("\u2199", 0xFFD32F2F.toInt(), "فائتة")
+        CallLog.Calls.MISSED_TYPE -> Triple("\u2199", T.DANGER, "فائتة")
         CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE -> Triple("\u2298", T.MUTED, "مرفوضة")
         else -> Triple("\u2022", T.MUTED, "")
     }
@@ -201,7 +203,25 @@ class LogActivity : Activity() {
         box.setOnLongClickListener {
             AlertDialog.Builder(this)
                 .setTitle(if (e.name.isNotBlank()) e.name else Store.pretty(e.number))
-                .setItems(arrayOf("حذف من السجل")) { _, _ -> withWrite { deleteOne(e.id) } }
+                .setItems(
+                    arrayOf(
+                        "حذف من السجل",
+                        if (Blocked.isBlocked(this, e.number)) "رفع الحظر" else "حظر هذا الرقم"
+                    )
+                ) { _, w ->
+                    when (w) {
+                        0 -> withWrite { deleteOne(e.id) }
+                        1 -> {
+                            if (Blocked.isBlocked(this, e.number)) {
+                                Blocked.remove(this, e.number)
+                                Toast.makeText(this, "انرفع الحظر", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Blocked.add(this, e.number)
+                                Toast.makeText(this, "انحظر الرقم ✅", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
                 .setNegativeButton("إغلاق", null)
                 .show()
             true

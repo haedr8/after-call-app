@@ -25,12 +25,14 @@ class BudgetActivity : Activity() {
 
     private lateinit var sv: ScrollView
     private var showAll = false
-    private val red = 0xFFC62828.toInt()
+    private val red: Int get() = T.DANGER
 
     private fun dp(v: Int) = T.dp(this, v)
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        T.sync(this)
+        Ui.bars(this)
         sv = ScrollView(this)
         sv.setBackgroundColor(T.BG)
         setContentView(sv)

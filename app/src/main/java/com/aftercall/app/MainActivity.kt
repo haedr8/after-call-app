@@ -82,6 +82,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        T.sync(this)
+        Ui.bars(this)
 
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(T.BG)
@@ -277,7 +279,7 @@ class MainActivity : Activity() {
         val tv = TextView(this)
         tv.text = report
         tv.textSize = 13f
-        tv.setTextColor(0xFF000000.toInt())
+        tv.setTextColor(T.INK)
         tv.setPadding(dp(20), dp(12), dp(20), dp(12))
         tv.layoutDirection = View.LAYOUT_DIRECTION_RTL
         tv.setTextIsSelectable(true)
@@ -322,7 +324,7 @@ class MainActivity : Activity() {
         val tv = TextView(this)
         tv.text = "هذا التطبيق صدقة جارية، مجاني بالكامل 🌹\n\nإذا نفعك، ادعُ لي ولوالديّ بالخير 🤲"
         tv.textSize = 17f
-        tv.setTextColor(0xFF000000.toInt())
+        tv.setTextColor(T.INK)
         tv.gravity = Gravity.CENTER
         tv.setPadding(dp(20), dp(16), dp(20), dp(8))
         tv.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -344,7 +346,7 @@ class MainActivity : Activity() {
             needed().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         statusPill.text = if (ok) "● كل شيء يعمل" else "● يحتاج إعداد"
         statusPill.setTextColor(if (ok) T.OK else T.WARN)
-        statusPill.background = T.shape(this, if (ok) 0xFFE3F5EA.toInt() else 0xFFFEF3C7.toInt(), 18)
+        statusPill.background = T.shape(this, if (ok) T.PILLOK else T.AMBER, 18)
         setupBanner.visibility = if (ok) View.GONE else View.VISIBLE
     }
 

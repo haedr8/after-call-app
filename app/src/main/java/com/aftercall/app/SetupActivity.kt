@@ -128,6 +128,8 @@ class SetupActivity : Activity() {
     // ---------- واجهة ----------
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        T.sync(this)
+        Ui.bars(this)
         scroll = ScrollView(this)
         scroll.setBackgroundColor(T.BG)
         body = LinearLayout(this)

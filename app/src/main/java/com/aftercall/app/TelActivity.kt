@@ -9,6 +9,7 @@ import android.os.Bundle
 class TelActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        T.sync(this)
         val d = intent?.data
         if (!Phone.isDefault(this) && Phone.forwardDial(this, d)) {
             finish()

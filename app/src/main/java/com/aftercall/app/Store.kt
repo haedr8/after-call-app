@@ -12,6 +12,28 @@ import org.json.JSONObject
 class Tpl(val label: String, val text: String)
 
 object Ui {
+    // ألوان أيقونات شريط الحالة والتنقّل تتبع الوضع، وإلا اختفت
+    // الأيقونات الداكنة على خلفية داكنة.
+    fun bars(a: android.app.Activity) {
+        try {
+            val w = a.window
+            w.statusBarColor = T.BG
+            w.navigationBarColor = T.BG
+            if (Build.VERSION.SDK_INT >= 30) {
+                val ctl = w.insetsController
+                val light = if (T.dark) 0 else
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                ctl?.setSystemBarsAppearance(
+                    light,
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                )
+            }
+        } catch (e: Exception) {
+        }
+    }
+
     fun fit(v: View, side: Int, vert: Int) {
         v.setOnApplyWindowInsetsListener { view, ins ->
             val top: Int

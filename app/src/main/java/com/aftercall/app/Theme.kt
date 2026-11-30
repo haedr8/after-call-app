@@ -14,16 +14,63 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 object T {
-    val TEAL = 0xFF0B7A86.toInt()
-    val GREEN = 0xFF1CC47A.toInt()
-    val BG = 0xFFF2F7F7.toInt()
-    val WHITE = 0xFFFFFFFF.toInt()
-    val INK = 0xFF12303A.toInt()
-    val MUTED = 0xFF5B7075.toInt()
-    val OK = 0xFF0F7A4B.toInt()
-    val WARN = 0xFFB45309.toInt()
-    val LINE = 0xFFD5E3E5.toInt()
-    val TONAL = 0xFFE3F4F3.toInt()
+    // الألوان متغيّرة لأن التطبيق يبدّل بين الفاتح والداكن أثناء التشغيل.
+    // كل شاشة تستدعي sync قبل أن تبني واجهتها.
+    @JvmField var dark = false
+
+    @JvmField var TEAL = 0xFF0B7A86.toInt()
+    @JvmField var GREEN = 0xFF1CC47A.toInt()
+    @JvmField var BG = 0xFFF2F7F7.toInt()
+    @JvmField var WHITE = 0xFFFFFFFF.toInt()
+    @JvmField var INK = 0xFF12303A.toInt()
+    @JvmField var MUTED = 0xFF5B7075.toInt()
+    @JvmField var OK = 0xFF0F7A4B.toInt()
+    @JvmField var WARN = 0xFFB45309.toInt()
+    @JvmField var LINE = 0xFFD5E3E5.toInt()
+    @JvmField var TONAL = 0xFFE3F4F3.toInt()
+
+    // لون نص فوق الأزرار الملوّنة
+    @JvmField var ONCOLOR = 0xFFFFFFFF.toInt()
+
+    // خلفيات التنبيه والحالة والأحمر، تتبدّل مع الوضع
+    @JvmField var AMBER = 0xFFFEF3C7.toInt()
+    @JvmField var PILLOK = 0xFFE3F5EA.toInt()
+    @JvmField var DANGER = 0xFFD32F2F.toInt()
+
+    private fun light() {
+        TEAL = 0xFF0B7A86.toInt(); GREEN = 0xFF1CC47A.toInt()
+        BG = 0xFFF2F7F7.toInt(); WHITE = 0xFFFFFFFF.toInt()
+        INK = 0xFF12303A.toInt(); MUTED = 0xFF5B7075.toInt()
+        OK = 0xFF0F7A4B.toInt(); WARN = 0xFFB45309.toInt()
+        LINE = 0xFFD5E3E5.toInt(); TONAL = 0xFFE3F4F3.toInt()
+        ONCOLOR = 0xFFFFFFFF.toInt()
+        AMBER = 0xFFFEF3C7.toInt(); PILLOK = 0xFFE3F5EA.toInt()
+        DANGER = 0xFFD32F2F.toInt()
+    }
+
+    private fun night() {
+        // درجات داكنة مائلة للمزرق لا سوداء قاسية، وتباين كافٍ للقراءة
+        // تحت الشمس أو في الظلام.
+        TEAL = 0xFF2FA7B3.toInt(); GREEN = 0xFF25D684.toInt()
+        BG = 0xFF0F1417.toInt(); WHITE = 0xFF1A2228.toInt()
+        INK = 0xFFE8EFF1.toInt(); MUTED = 0xFF93A5AB.toInt()
+        OK = 0xFF35C07E.toInt(); WARN = 0xFFE3A94A.toInt()
+        LINE = 0xFF2B373D.toInt(); TONAL = 0xFF16323A.toInt()
+        ONCOLOR = 0xFF08181C.toInt()
+        AMBER = 0xFF3A3017.toInt(); PILLOK = 0xFF16331F.toInt()
+        DANGER = 0xFFFF6B6B.toInt()
+    }
+
+    // تُستدعى في بداية كل شاشة: تقرأ الإعداد وتضبط الألوان
+    fun sync(c: Context) {
+        val want = Night.isDark(c)
+        if (want == dark && initialised) return
+        dark = want
+        initialised = true
+        if (want) night() else light()
+    }
+
+    private var initialised = false
 
     fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density).toInt()
 

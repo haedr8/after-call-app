@@ -144,6 +144,22 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".ScreenService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
+        <activity
+            android:name=".BlockedActivity"
+            android:exported="false"
+            android:label="الأرقام المحظورة"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+
         <receiver
             android:name=".CallActionReceiver"
             android:exported="false" />

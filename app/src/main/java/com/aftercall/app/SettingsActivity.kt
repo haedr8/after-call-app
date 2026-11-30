@@ -32,6 +32,21 @@ class SettingsActivity : Activity() {
 
     private fun dp(v: Int): Int = T.dp(this, v)
 
+    private fun chooseTheme() {
+        val modes = arrayOf(Night.AUTO, Night.LIGHT, Night.DARK, Night.SYSTEM)
+        val names = modes.map { Night.label(it) }.toTypedArray()
+        val now = modes.indexOf(Night.mode(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("الوضع الداكن")
+            .setSingleChoiceItems(names, now) { d, w ->
+                Night.setMode(this, modes[w])
+                d.dismiss()
+                recreate()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun saveBackupFile() {
         try {
             startActivityForResult(
@@ -161,6 +176,8 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        T.sync(this)
+        Ui.bars(this)
         val sv = ScrollView(this)
         sv.setBackgroundColor(T.BG)
         val col = LinearLayout(this)
@@ -189,6 +206,19 @@ class SettingsActivity : Activity() {
         waLabel = wl
         w.addView(wl)
         w.addView(T.button(this, "📱 اختيار واتساب (العادي / للأعمال)", false) { chooseWa() }, T.gap(this, 10))
+
+        val th = section(col, "المظهر")
+        val thLbl = T.label(this, Night.describe(this), 13f, T.MUTED)
+        th.addView(thLbl)
+        th.addView(T.button(this, "🌙 الوضع الداكن", false) { chooseTheme() }, T.gap(this, 10))
+
+        val bl = section(col, "حظر الأرقام")
+        bl.addView(
+            T.label(this, "المكالمة من رقم محظور تُرفض قبل أن يرن الهاتف.", 13f, T.MUTED)
+        )
+        bl.addView(T.button(this, "🚫 إدارة الأرقام المحظورة", false) {
+            startActivity(Intent(this, BlockedActivity::class.java))
+        }, T.gap(this, 10))
 
         val c = section(col, "الرسائل")
         c.addView(T.button(this, "✏️ تعديل رسائل الأزرار", true) { editTemplates() })
