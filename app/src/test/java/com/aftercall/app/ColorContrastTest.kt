@@ -49,9 +49,14 @@ class ColorContrastTest {
         return Img(out, w, h)
     }
 
+    // نفس ما يفعله DigitOcr على الجهاز: قطبيتان، لأن الحبر قد يكون
+    // أفتح من الخلفية. قياس بقطبية واحدة لا يمثّل التطبيق.
     private fun reads(g: IntArray, w: Int, h: Int): List<String> {
         val all = ArrayList<String>()
-        for (div in intArrayOf(10, 7, 5)) all.addAll(DigitCore.read(g, w, h, net, (w / div) or 1))
+        for (inv in listOf(false, true)) {
+            val src = if (inv) IntArray(g.size) { 255 - g[it] } else g
+            for (div in intArrayOf(10, 7, 5)) all.addAll(DigitCore.read(src, w, h, net, (w / div) or 1))
+        }
         return PhoneScan.findAll(null, all.joinToString("\n"))
     }
 
@@ -93,6 +98,7 @@ class ColorContrastTest {
         var hl = 0; var hp = 0; var total = 0
         var wrongL = 0; var wrongP = 0
         val lines = ArrayList<String>()
+        val invented = LinkedHashSet<String>()
 
         for ((label, fg, bg) in pairs) {
             var pl = 0; var pp = 0; var n = 0
@@ -104,8 +110,12 @@ class ColorContrastTest {
                 n++
                 if (want in gotL) pl++
                 if (want in gotP) pp++
-                if (gotL.any { it != want }) wrongL++
-                if (gotP.any { it != want }) wrongP++
+                for (x in gotL) if (x != want) {
+                    wrongL++; invented.add("إضاءة/$label/$res -> $x")
+                }
+                for (x in gotP) if (x != want) {
+                    wrongP++; invented.add("تباين/$label/$res -> $x")
+                }
             }
             hl += pl; hp += pp; total += n
             val dl = Math.abs(luminance(fg) - luminance(bg))
@@ -118,6 +128,7 @@ class ColorContrastTest {
         lines.forEach { println(it) }
         println("COLORMATRIX TOTAL إضاءة $hl/$total  تباين لوني $hp/$total")
         println("COLORMATRIX WRONG إضاءة $wrongL  تباين لوني $wrongP")
+        invented.forEach { println("COLORMATRIX INVENTED $it") }
         assertTrue("ما تولّدت أي حالة", total > 0)
     }
 }
