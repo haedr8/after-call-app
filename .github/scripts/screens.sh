@@ -52,7 +52,8 @@ dismiss_dialogs () {
     case "$X" in
       *"isn't responding"*|*"has stopped"*|*"keeps stopping"*)
         echo "    (أغلقت نافذة نظام)"
-        tap_text "Wait" >/dev/null 2>&1 || tap_text "Close app" >/dev/null 2>&1 || adb shell input keyevent 4
+        tap_text "Close app" >/dev/null 2>&1 || tap_text "إغلاق التطبيق" >/dev/null 2>&1 \
+          || tap_text "Wait" >/dev/null 2>&1 || adb shell input keyevent 4
         sleep 2 ;;
       *) return 0 ;;
     esac
@@ -285,6 +286,9 @@ case "$HOLDER" in
     fi ;;
   *) echo "::warning::تعذّر جعل التطبيق هاتفاً افتراضياً؛ تخطّي اختبار المكالمة" ;;
 esac
+
+echo "===== أي تطبيق تعلّق؟ ====="
+adb logcat -d 2>/dev/null | grep -a "ANR in" | sed 's/.*ANR in /ANR: /' | sort -u | head -5 || echo "لا شيء"
 
 echo "===== CRASHES ====="
 adb logcat -d -b crash > crash.txt 2>/dev/null
