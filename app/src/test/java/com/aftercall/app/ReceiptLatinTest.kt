@@ -27,26 +27,45 @@ class ReceiptLatinTest {
         return Triple(IntArray(w * h) { raw[it].toInt() and 255 }, w, h)
     }
 
-    // نفس ترتيب DigitOcr: قطبيتان، وخمسة مقاييس
-    private fun arabicReads(res: String): List<String> {
+    // كم مرّة طلع كل رقم عبر القطبيتين والمقاييس الخمسة.
+    // الفكرة: الرقم الحقيقي يتكرر عبر عدة مقاييس، والمخترع يطلع مرة
+    // واحدة من مقياس واحد بالصدفة.
+    private fun agreement(res: String): Map<String, Int> {
         val (g, w, h) = gray(res)
-        val out = ArrayList<String>()
+        val tally = LinkedHashMap<String, Int>()
         for (inv in listOf(false, true)) {
             val src = if (inv) IntArray(g.size) { 255 - g[it] } else g
             for (div in intArrayOf(5, 10, 20, 7, 14)) {
-                out.addAll(DigitCore.read(src, w, h, net, (w / div) or 1))
+                val lines = DigitCore.read(src, w, h, net, (w / div) or 1)
+                for (n in PhoneScan.findAll(null, lines.joinToString("\n")).toSet()) {
+                    tally[n] = (tally[n] ?: 0) + 1
+                }
             }
         }
-        return out
+        return tally
+    }
+
+    @Test
+    fun howOftenDoesEachNumberRepeat() {
+        for (f in listOf(
+            "receipt_latin.gray", "scan0.gray", "scan1.gray", "scan2.gray",
+            "scan3.gray", "sign_white_on_red_1280.gray", "sign_frame_720.gray"
+        )) {
+            val t = try {
+                agreement(f)
+            } catch (e: Exception) {
+                mapOf("<تعذر: " + e.message + ">" to 0)
+            }
+            println("AGREE $f -> " + t.entries.joinToString { it.key + "x" + it.value })
+        }
     }
 
     @Test
     fun theArabicScannerMustNotInventNumbersFromALatinReceipt() {
-        val raw = arabicReads("receipt_latin.gray")
-        val numbers = PhoneScan.findAll(null, raw.joinToString("\n"))
-        println("RECEIPT RAW LINES: " + raw.take(40))
-        println("RECEIPT NUMBERS: " + numbers)
-        val invented = numbers.filter { it !in real }
+        val t = agreement("receipt_latin.gray")
+        val invented = t.keys.filter { it !in real }
+        println("RECEIPT INVENTED: " + t.entries.filter { it.key !in real }
+            .joinToString { it.key + "x" + it.value })
         assertTrue(
             "الماسح العربي اخترع أرقاماً من وصل لاتيني: $invented",
             invented.isEmpty()
