@@ -317,6 +317,17 @@ if [ "$FOUNDDARK" = "1" ]; then
     sleep 4
     adb exec-out screencap -p > "shots/31-dark-$S.png"
   done
+  # نافذة منبثقة داكنة: كانت تبقى بيضاء ونصّها فاتح فلا يُقرأ
+  adb shell am start -n "$PKG/$CLSPKG.BlockedActivity" >/dev/null 2>&1
+  sleep 3
+  if tap_contains "إضافة رقم"; then
+    sleep 3
+    adb exec-out screencap -p > shots/32-dark-dialog.png
+    echo "لقطة نافذة داكنة جاهزة"
+  else
+    echo "::warning::ما فتحت نافذة الإضافة للقطة الداكنة"
+  fi
+  adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1
   echo "لقطات الوضع الداكن جاهزة"
 else
   echo "::warning::لم أجد زر الوضع الداكن في الإعدادات"
