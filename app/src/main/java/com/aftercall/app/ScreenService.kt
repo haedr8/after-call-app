@@ -10,8 +10,11 @@ import android.telecom.CallScreeningService
 class ScreenService : CallScreeningService() {
 
     override fun onScreenCall(details: Call.Details) {
-        val incoming = details.callDirection == Call.Details.DIRECTION_INCOMING
-        if (!incoming) {
+        // اتجاه المكالمة متاح من أندرويد 10؛ وقبله لا تُستدعى الخدمة
+        // إلا للمكالمات الواردة أصلاً.
+        val outgoing = android.os.Build.VERSION.SDK_INT >= 29 &&
+            details.callDirection == Call.Details.DIRECTION_OUTGOING
+        if (outgoing) {
             respondToCall(details, CallResponse.Builder().build())
             return
         }
