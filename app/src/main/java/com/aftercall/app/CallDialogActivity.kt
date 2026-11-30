@@ -30,6 +30,7 @@ class CallDialogActivity : Activity() {
     private var number = ""
     private var name = ""
     private var noteView: TextView? = null
+    private var pendingLoc: ((Location) -> Unit)? = null
 
     private fun dp(v: Int): Int = T.dp(this, v)
 
@@ -100,7 +101,7 @@ class CallDialogActivity : Activity() {
             tools.orientation = LinearLayout.HORIZONTAL
             tools.layoutDirection = View.LAYOUT_DIRECTION_RTL
             tools.addView(smallBtn("موقعي", R.drawable.ic_location) { sendLocation() }, smallLp())
-            tools.addView(smallBtn("ملاحظة", R.drawable.ic_note) { editNote() }, smallLp())
+            tools.addView(smallBtn("العنوان", R.drawable.ic_note) { editNote() }, smallLp())
             tools.addView(smallBtn("SMS", R.drawable.ic_sms) { openSms() }, smallLp())
             if (name.isBlank()) tools.addView(smallBtn("حفظ", R.drawable.ic_person_add) { saveContact() }, smallLp())
             root.addView(tools, T.gap(this, 12))
@@ -266,25 +267,61 @@ class CallDialogActivity : Activity() {
     }
 
     private fun refreshNote() {
-        val n = Store.getNote(this, number)
-        noteView?.text = n
-        noteView?.visibility = if (n.isBlank()) View.GONE else View.VISIBLE
+        val a = Store.getAddr(this, number)
+        val t = when {
+            a.text.isNotBlank() && a.hasLoc -> "\uD83D\uDCCD " + a.text
+            a.hasLoc -> "\uD83D\uDCCD موقع محفوظ لهذا الزبون"
+            else -> a.text
+        }
+        noteView?.text = t
+        noteView?.visibility = if (t.isBlank()) View.GONE else View.VISIBLE
     }
 
     private fun editNote() {
+        val a = Store.getAddr(this, number)
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val pad = T.dp(this, 18)
+        box.setPadding(pad, T.dp(this, 8), pad, 0)
+
         val et = EditText(this)
-        et.hint = "مثال: عمارة 5 / الطابق 3 / يحتاج نداء"
+        et.hint = "مثال: عمارة 5 / الطابق 3 / الباب الأزرق / يحتاج نداء"
         et.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        et.setText(Store.getNote(this, number))
-        AlertDialog.Builder(this)
-            .setTitle("ملاحظة عن هذا الرقم")
-            .setView(et)
+        et.setText(a.text)
+        box.addView(et)
+
+        if (a.hasLoc) {
+            val when_ = if (a.at > 0) {
+                android.text.format.DateUtils.getRelativeTimeSpanString(
+                    a.at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS
+                ).toString()
+            } else ""
+            box.addView(T.label(this, "موقع محفوظ $when_", 13f, T.MUTED), T.gap(this, 10))
+            box.addView(T.button(this, "\uD83D\uDDFA افتح العنوان بالخريطة", false) {
+                openSavedAddr()
+            }, T.gap(this, 8))
+        }
+        box.addView(T.button(this, "\uD83D\uDCCD احفظ موقعي الحالي كعنوان الزبون", true) {
+            Store.setNote(this, number, et.text.toString())
+            saveAddrHere()
+        }, T.gap(this, 8))
+
+        val b = AlertDialog.Builder(this)
+            .setTitle("عنوان هذا الزبون")
+            .setView(box)
             .setPositiveButton("حفظ") { _, _ ->
                 Store.setNote(this, number, et.text.toString())
                 refreshNote()
             }
             .setNegativeButton("إلغاء", null)
-            .show()
+        if (!a.isEmpty) {
+            b.setNeutralButton("حذف") { _, _ ->
+                Store.clearAddr(this, number)
+                refreshNote()
+            }
+        }
+        b.show()
     }
 
     private fun makeBtn(o: Opt): Button {
@@ -335,12 +372,13 @@ class CallDialogActivity : Activity() {
         )
     }
 
-    private fun sendLocation() {
+    private fun withLocation(cb: (Location) -> Unit) {
         val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         if (!fine && !coarse) {
+            pendingLoc = cb
             Grant.request(
                 this,
                 arrayOf(
@@ -354,7 +392,7 @@ class CallDialogActivity : Activity() {
         val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val best = lastKnown(lm)
         if (best != null && System.currentTimeMillis() - best.time < 120000) {
-            shareLoc(best)
+            cb(best)
             return
         }
         if (Build.VERSION.SDK_INT >= 30) {
@@ -371,9 +409,9 @@ class CallDialogActivity : Activity() {
                 try {
                     lm.getCurrentLocation(prov, null, mainExecutor) { loc ->
                         if (loc != null) {
-                            shareLoc(loc)
+                            cb(loc)
                         } else if (best != null) {
-                            shareLoc(best)
+                            cb(best)
                         } else {
                             Toast.makeText(this, "تعذر تحديد الموقع", Toast.LENGTH_LONG).show()
                         }
@@ -384,9 +422,34 @@ class CallDialogActivity : Activity() {
             }
         }
         if (best != null) {
-            shareLoc(best)
+            cb(best)
         } else {
             Toast.makeText(this, "شغّل الموقع (GPS) وحاول مرة ثانية", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun sendLocation() = withLocation { shareLoc(it) }
+
+    // الزبون أمامك الآن: ضغطة واحدة تحفظ بابه لهذا الرقم إلى الأبد
+    private fun saveAddrHere() {
+        withLocation { l ->
+            Store.setAddrLoc(this, number, l.latitude, l.longitude)
+            Toast.makeText(this, "انحفظ موقع الزبون لهذا الرقم ✅", Toast.LENGTH_SHORT).show()
+            refreshNote()
+        }
+    }
+
+    private fun openSavedAddr() {
+        val a = Store.getAddr(this, number)
+        if (!a.hasLoc) return
+        val label = Uri.encode(if (a.text.isBlank()) "عنوان الزبون" else a.text)
+        try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("geo:${a.lat},${a.lon}?q=${a.lat},${a.lon}($label)"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            Toast.makeText(this, "ما لقيت تطبيق خرائط", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -395,7 +458,9 @@ class CallDialogActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 21 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
-            sendLocation()
+            val cb = pendingLoc
+            pendingLoc = null
+            if (cb != null) withLocation(cb) else sendLocation()
         }
         if (requestCode == 41 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
             callBack()

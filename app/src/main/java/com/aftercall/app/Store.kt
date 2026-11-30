@@ -167,6 +167,47 @@ object Store {
         ed.apply()
     }
 
+    // ---- ذاكرة العنوان ----
+    // العنوان في العراق علامات لا شوارع مرقّمة، والزبون يتكرر. فنحفظ مع كل
+    // رقم وصفَ الباب وموقعه على الخريطة، ويظهران تلقائياً في أي مكالمة
+    // قادمة من نفس الرقم. كل ذلك على الجهاز ولا يغادره.
+    class Addr(val text: String, val lat: Double, val lon: Double, val at: Long) {
+        val hasLoc: Boolean get() = lat != 0.0 || lon != 0.0
+        val isEmpty: Boolean get() = text.isBlank() && !hasLoc
+    }
+
+    fun getAddr(c: Context, number: String): Addr {
+        val k = key(number)
+        if (k.isEmpty()) return Addr("", 0.0, 0.0, 0L)
+        val p = notes(c)
+        return Addr(
+            p.getString(k, "") ?: "",
+            p.getFloat("$k#lat", 0f).toDouble(),
+            p.getFloat("$k#lon", 0f).toDouble(),
+            p.getLong("$k#at", 0L)
+        )
+    }
+
+    fun setAddrLoc(c: Context, number: String, lat: Double, lon: Double) {
+        val k = key(number)
+        if (k.isEmpty()) return
+        notes(c).edit()
+            .putFloat("$k#lat", lat.toFloat())
+            .putFloat("$k#lon", lon.toFloat())
+            .putLong("$k#at", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun clearAddr(c: Context, number: String) {
+        val k = key(number)
+        if (k.isEmpty()) return
+        notes(c).edit().remove(k).remove("$k#lat").remove("$k#lon").remove("$k#at").apply()
+    }
+
+    // عدد الأرقام التي لها عنوان محفوظ
+    fun addrCount(c: Context): Int =
+        notes(c).all.keys.count { !it.contains('#') }
+
     // دولة الشريحة (مثل iq أو eg) لتحويل الأرقام المحلية للصيغة الدولية
     private fun countryIso(c: Context): String {
         return try {

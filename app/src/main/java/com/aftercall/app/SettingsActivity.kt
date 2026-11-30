@@ -24,9 +24,81 @@ import android.widget.Toast
 
 class SettingsActivity : Activity() {
 
+    private val REQ_SAVE = 71
+    private val REQ_OPEN = 72
+
+
     private var waLabel: TextView? = null
 
     private fun dp(v: Int): Int = T.dp(this, v)
+
+    private fun saveBackupFile() {
+        try {
+            startActivityForResult(
+                Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json")
+                    .putExtra(Intent.EXTRA_TITLE, Backup.fileName()),
+                REQ_SAVE
+            )
+        } catch (e: Exception) {
+            toast("تعذر فتح مدير الملفات")
+        }
+    }
+
+    private fun openBackupFile() {
+        try {
+            startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"),
+                REQ_OPEN
+            )
+        } catch (e: Exception) {
+            toast("تعذر فتح مدير الملفات")
+        }
+    }
+
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req, res, data)
+        val uri = data?.data
+        if (res != RESULT_OK || uri == null) return
+        when (req) {
+            REQ_SAVE -> {
+                val ok = try {
+                    contentResolver.openOutputStream(uri)?.use {
+                        it.write(Backup.export(this).toByteArray(Charsets.UTF_8))
+                    }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+                toast(if (ok) "تم حفظ النسخة ✅" else "تعذر حفظ الملف")
+            }
+            REQ_OPEN -> {
+                val text = try {
+                    contentResolver.openInputStream(uri)?.use {
+                        String(it.readBytes(), Charsets.UTF_8)
+                    } ?: ""
+                } catch (e: Exception) {
+                    ""
+                }
+                if (text.isBlank()) {
+                    toast("تعذر قراءة الملف")
+                    return
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("استعادة نسخة")
+                    .setMessage("راح تستبدل بياناتك الحالية ببيانات الملف. تريد تكمل؟")
+                    .setPositiveButton("استعادة") { _, _ ->
+                        val r = Backup.import(this, text)
+                        toast(r.message + if (r.ok) " — أعد فتح التطبيق" else "")
+                    }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
+            }
+        }
+    }
 
     private fun toast(s: String) {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show()
@@ -122,7 +194,17 @@ class SettingsActivity : Activity() {
         c.addView(T.button(this, "✏️ تعديل رسائل الأزرار", true) { editTemplates() })
 
         val d = section(col, "النسخ الاحتياطي")
-        d.addView(T.button(this, "📤 نسخ احتياطي (نسخ للحافظة)", false) {
+        d.addView(
+            T.label(
+                this,
+                "تحفظ ملفاً على جهازك فيه كل شيء: الرسائل الجاهزة، المصاريف، " +
+                    "ملاحظات الأرقام، الأرقام المحظورة والإعدادات. لا يُرسل لأي مكان.",
+                13f, T.MUTED
+            )
+        )
+        d.addView(T.button(this, "💾 حفظ نسخة في ملف", true) { saveBackupFile() }, T.gap(this, 10))
+        d.addView(T.button(this, "📂 استعادة من ملف", false) { openBackupFile() }, T.gap(this, 10))
+        d.addView(T.button(this, "📤 نسخ للحافظة (الطريقة القديمة)", false) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = ClipData.newPlainText("حولني", Store.backup(this))
             if (Build.VERSION.SDK_INT >= 33) {
@@ -131,9 +213,9 @@ class SettingsActivity : Activity() {
                 clip.description.extras = ex
             }
             cm.setPrimaryClip(clip)
-            toast("تم النسخ ✅ الصقه بمكان آمن (مثل ملاحظات واتساب)")
-        })
-        d.addView(T.button(this, "📥 استعادة (من الحافظة)", false) {
+            toast("تم النسخ ✅ الصقه بمكان آمن")
+        }, T.gap(this, 14))
+        d.addView(T.button(this, "📥 استعادة من الحافظة", false) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = cm.primaryClip
             val t = if (clip != null && clip.itemCount > 0) {
