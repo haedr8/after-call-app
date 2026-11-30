@@ -81,10 +81,13 @@ class SettingsActivity : Activity() {
         when (req) {
             REQ_SAVE -> {
                 val ok = try {
-                    contentResolver.openOutputStream(uri)?.use {
-                        it.write(Backup.export(this).toByteArray(Charsets.UTF_8))
+                    val os = contentResolver.openOutputStream(uri)
+                    if (os == null) {
+                        false
+                    } else {
+                        os.use { it.write(Backup.export(this).toByteArray(Charsets.UTF_8)) }
+                        true
                     }
-                    true
                 } catch (e: Exception) {
                     false
                 }
@@ -107,7 +110,12 @@ class SettingsActivity : Activity() {
                     .setMessage("راح تستبدل بياناتك الحالية ببيانات الملف. تريد تكمل؟")
                     .setPositiveButton("استعادة") { _, _ ->
                         val r = Backup.import(this, text)
-                        toast(r.message + if (r.ok) " — أعد فتح التطبيق" else "")
+                        toast(r.message)
+                        if (r.ok) {
+                            Night.invalidate()
+                            T.sync(this)
+                            recreate()
+                        }
                     }
                     .setNegativeButton("إلغاء", null)
                     .show()
