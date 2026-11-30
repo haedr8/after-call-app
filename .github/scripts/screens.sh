@@ -299,7 +299,14 @@ adb shell "run-as $PKG cat /data/data/$PKG/shared_prefs/settings.xml" >/dev/null
 adb shell am start -n "$PKG/$CLSPKG.SettingsActivity" >/dev/null 2>&1
 sleep 4
 dismiss_dialogs
-if tap_text "🌙 الوضع الداكن"; then
+# شاشة الإعدادات طويلة والزر تحت الطيّة، فننزل حتى يظهر
+FOUNDDARK=0
+for SCROLL in 1 2 3 4 5; do
+  if tap_contains "الوضع الداكن"; then FOUNDDARK=1; break; fi
+  adb shell input swipe 540 1700 540 700 300
+  sleep 2
+done
+if [ "$FOUNDDARK" = "1" ]; then
   sleep 2
   tap_contains "داكن دائماً"
   sleep 4
