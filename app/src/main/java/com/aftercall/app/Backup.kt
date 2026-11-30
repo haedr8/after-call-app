@@ -70,6 +70,19 @@ object Backup {
             return Result(false, "النسخة من إصدار أحدث من التطبيق")
         }
         val stores = root.optJSONObject("stores") ?: return Result(false, "الملف ناقص")
+
+        // نتحقق قبل أن نمسح: نسخة فارغة أو تالفة يجب أن تُرفض ولا تمس
+        // بيانات المستخدم. كان المسح يسبق التحقق فتضيع البيانات.
+        var found = 0
+        for (name in STORES) {
+            val one = stores.optJSONObject(name) ?: continue
+            val ks = one.keys()
+            while (ks.hasNext()) {
+                if (one.optJSONObject(ks.next()) != null) found++
+            }
+        }
+        if (found == 0) return Result(false, "لم أجد بيانات في الملف")
+
         var count = 0
         for (name in STORES) {
             val one = stores.optJSONObject(name) ?: continue
