@@ -287,6 +287,60 @@ case "$HOLDER" in
     else
       echo "::warning::لم تظهر نافذة ما بعد المكالمة (قد يمنعها النظام من الخلفية على المحاكي)"
       adb logcat -d 2>/dev/null | grep -aiE "$PKG.*(background|BAL|abort)" | tail -4 | sed 's/^/    /'
+    fi
+
+    # ======== حظر حقيقي: محظور لا يرن، وغير محظور يرن بنفس الظروف ========
+    echo "===== BLOCKED CALL ====="
+    BLK=07700155712
+    CTL=07700155713
+    adb shell am force-stop $PKG >/dev/null 2>&1
+    sleep 3
+    # نكتب قائمة الحظر مباشرة بملف إعدادات التطبيق (المفتاح آخر ٩ خانات)
+    cat > /tmp/blocked.xml <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="700155712">07700155712|test|1700000000000</string>
+</map>
+XML
+    APPUID=$(adb shell stat -c %u /data/data/$PKG 2>/dev/null | tr -d '\r\n')
+    APPCTX=$(adb shell stat -c %C /data/data/$PKG/shared_prefs 2>/dev/null | tr -d '\r\n')
+    adb push /tmp/blocked.xml /sdcard/blocked.xml >/dev/null 2>&1
+    adb shell cp /sdcard/blocked.xml /data/data/$PKG/shared_prefs/blocked.xml >/dev/null 2>&1
+    adb shell chown "$APPUID:$APPUID" /data/data/$PKG/shared_prefs/blocked.xml >/dev/null 2>&1
+    adb shell chmod 660 /data/data/$PKG/shared_prefs/blocked.xml >/dev/null 2>&1
+    [ -n "$APPCTX" ] && adb shell chcon "$APPCTX" /data/data/$PKG/shared_prefs/blocked.xml >/dev/null 2>&1
+    echo "    قائمة الحظر المكتوبة: $(adb shell cat /data/data/$PKG/shared_prefs/blocked.xml 2>/dev/null | tr -d '\r\n' | tail -c 90)"
+
+    ring_check() {
+      adb shell dumpsys notification --noredact 2>/dev/null | grep -aq "pkg=$PKG.*category=call" && echo 1 || echo 0
+    }
+
+    # (أ) الرقم المحظور: يجب ألا يرن
+    adb logcat -c >/dev/null 2>&1
+    adb emu gsm call $BLK >/dev/null 2>&1
+    sleep 10
+    RANG_BLK=$(ring_check)
+    adb exec-out screencap -p > shots/25-blocked-call.png
+    adb emu gsm cancel $BLK >/dev/null 2>&1
+    sleep 4
+
+    # (ب) رقم تحكّم غير محظور بنفس اللحظة: يجب أن يرن
+    adb emu gsm call $CTL >/dev/null 2>&1
+    sleep 10
+    RANG_CTL=$(ring_check)
+    adb emu gsm cancel $CTL >/dev/null 2>&1
+    sleep 4
+    echo "    محظور رنّ؟ $RANG_BLK   غير محظور رنّ؟ $RANG_CTL"
+
+    if [ "$RANG_CTL" != "1" ]; then
+      echo "::warning::رقم التحكّم لم يرن، فنتيجة الحظر غير حاسمة على هذا المحاكي"
+      adb shell dumpsys telecom 2>/dev/null | grep -aiE "screening|disallow|blocked" | tail -4 | sed 's/^/    /'
+    elif [ "$RANG_BLK" = "1" ]; then
+      echo "::error::الرقم المحظور رنّ رغم أنه بقائمة الحظر"
+      adb shell dumpsys telecom 2>/dev/null | grep -aiE "screening|disallow|blocked" | tail -6 | sed 's/^/    /'
+      FAIL=1
+    else
+      echo "الحظر يشتغل فعلاً: المحظور لم يرن وغير المحظور رنّ"
     fi ;;
   *) echo "::warning::تعذّر جعل التطبيق هاتفاً افتراضياً؛ تخطّي اختبار المكالمة" ;;
 esac
@@ -331,6 +385,52 @@ if [ "$FOUNDDARK" = "1" ]; then
   echo "لقطات الوضع الداكن جاهزة"
 else
   echo "::warning::لم أجد زر الوضع الداكن في الإعدادات"
+fi
+
+# خطأ النوافذ البيضاء في الوضع الداكن اكتُشف بالعين لا بالاختبار. هذا
+# الفحص يقيس نسبة البكسلات شبه البيضاء: الشاشات السليمة صفر بالمئة،
+# والمعطوبة كانت ١٣ إلى ١٤ بالمئة. الحد ٦ بالمئة.
+echo "===== DARK MODE BRIGHTNESS ====="
+if ls shots/3*-dark-*.png >/dev/null 2>&1; then
+  pip install --quiet --disable-pip-version-check pillow --break-system-packages >/dev/null 2>&1 \
+    || pip install --quiet --disable-pip-version-check pillow >/dev/null 2>&1
+  DARKOUT=$(python3 - <<'PYEOF'
+import glob, sys, warnings
+warnings.filterwarnings("ignore")
+try:
+    from PIL import Image
+except Exception as e:
+    print("SKIP لم تتوفر مكتبة الصور: %s" % e)
+    sys.exit(0)
+LIMIT = 6
+bad = []
+for f in sorted(glob.glob("shots/3*-dark-*.png")):
+    try:
+        im = Image.open(f).convert("L").resize((180, 380))
+    except Exception as e:
+        print("SKIP %s: %s" % (f, e))
+        continue
+    px = list(im.getdata())
+    pct = sum(1 for p in px if p >= 200) * 100 // len(px)
+    print("    %-34s %d%%" % (f.split("/")[-1], pct))
+    if pct > LIMIT:
+        bad.append((f, pct))
+for f, pct in bad:
+    print("BAD %s %d" % (f, pct))
+PYEOF
+)
+  echo "$DARKOUT" | grep -av "^BAD \|^SKIP " || true
+  echo "$DARKOUT" | grep -a "^SKIP " | sed 's/^SKIP /::warning::/' || true
+  if echo "$DARKOUT" | grep -aq "^BAD "; then
+    echo "$DARKOUT" | grep -a "^BAD " | while read -r _ F P; do
+      echo "::error::$F فيه $P بالمئة مساحة بيضاء بالوضع الداكن — غالباً نافذة أو حقل ما تبع المظهر"
+    done
+    FAIL=1
+  else
+    echo "كل شاشات الوضع الداكن معتمة فعلاً"
+  fi
+else
+  echo "::warning::ما كو لقطات داكنة لفحصها"
 fi
 
 echo "===== أي تطبيق تعلّق؟ ====="
