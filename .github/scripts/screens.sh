@@ -185,6 +185,9 @@ else
   adb exec-out screencap -p > shots/21-picker-stuck.png
 fi
 
+adb shell am force-stop $PKG >/dev/null 2>&1
+sleep 2
+
 shot 01-main       MainActivity
 shot 02-dialer     DialerActivity
 shot 03-log        LogActivity

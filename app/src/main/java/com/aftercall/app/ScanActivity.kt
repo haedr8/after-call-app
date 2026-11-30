@@ -402,8 +402,8 @@ class ScanActivity : ComponentActivity() {
                 ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
                     d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                     val m = maxOf(info.size.width, info.size.height)
-                    if (m > 2400) {
-                        val s = 2400f / m
+                    if (m > 1600) {
+                        val s = 1600f / m
                         d.setTargetSize((info.size.width * s).toInt(), (info.size.height * s).toInt())
                     }
                 }
@@ -428,16 +428,22 @@ class ScanActivity : ComponentActivity() {
             return
         }
         val found = LinkedHashSet<String>()
-        // اللاتيني (ML Kit) ثم العربي (قارئ الأرقام العربية) على الصورة كاملة
-        try {
-            val t = com.google.android.gms.tasks.Tasks.await(mlk.process(InputImage.fromBitmap(bmp, 0)))
-            found.addAll(PhoneScan.findAll(applicationContext, t.text))
-        } catch (e: Throwable) {
-        }
+        // العربي أولاً: سريع ويعمل داخل التطبيق بلا انتظار خدمات خارجية
         val ar = arabic
         if (ar != null && ar.ready) {
             try {
                 found.addAll(PhoneScan.findAll(applicationContext, ar.read(bmp).joinToString("\n")))
+            } catch (e: Throwable) {
+            }
+        }
+        // ثم اللاتيني، وبمهلة: بدونها قد ينتظر التطبيق إلى ما لا نهاية
+        // ويبقى المستخدم أمام «جارٍ قراءة الصورة…» بلا نتيجة.
+        if (found.isEmpty()) {
+            try {
+                val t = com.google.android.gms.tasks.Tasks.await(
+                    mlk.process(InputImage.fromBitmap(bmp, 0)), 8, java.util.concurrent.TimeUnit.SECONDS
+                )
+                found.addAll(PhoneScan.findAll(applicationContext, t.text))
             } catch (e: Throwable) {
             }
         }
