@@ -1,50 +1,52 @@
 package com.aftercall.app
 
-import java.awt.Color
-import java.awt.Font
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 // الماسح يحوّل الصورة إلى رمادي قبل أن يقرأ، فهو أعمى عن الألوان:
-// لونان واضحان للعين قد تتقارب إضاءتهما فيختفي الرقم تماماً.
+// لونان واضحان للعين قد تتقارب إضاءتهما فيصيران رمادياً واحداً
+// ويختفي الرقم تماماً.
 //
-// هنا نولّد الصور داخل الاختبار نفسه (لا ملفات بالمستودع): كل مدى
-// الأرقام العراقية ٠٧٣ إلى ٠٧٩، بالأرقام اللاتينية والعربية، بخطوط
-// وأحجام مختلفة، وعلى عشرات أزواج الألوان. ثم نقيس كم يقرأ الماسح
-// بالطريقتين: الإضاءة المعتادة، والإسقاط على أكبر تباين لوني.
+// هنا نأخذ صور الأرقام الحقيقية التي عندنا (وفيها كل الخانات من ٠
+// إلى ٩ بخطوط وأحجام مختلفة) ونلوّنها: الحبر بلون والخلفية بلون.
+// ثم نقيس كم يقرأ الماسح بالطريقتين: الإضاءة المعتادة، والإسقاط
+// على أكبر تباين لوني.
 class ColorContrastTest {
 
     private val net = DigitNet.load(File("src/main/assets/digits.bin").inputStream())
 
-    private fun arabicDigits(s: String) = s.map {
-        if (it in '0'..'9') ('٠' + (it - '0')) else it
-    }.joinToString("")
+    private class Img(val px: IntArray, val w: Int, val h: Int)
 
-    private fun render(text: String, font: Font, fg: Color, bg: Color, pad: Int): BufferedImage {
-        val probe = BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB)
-        val fm = probe.createGraphics().also { it.font = font }.fontMetrics
-        val w = fm.stringWidth(text) + pad * 2
-        val h = fm.height + pad * 2
-        val im = BufferedImage(w.coerceAtLeast(16), h.coerceAtLeast(16), BufferedImage.TYPE_INT_RGB)
-        val g = im.createGraphics()
-        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        g.color = bg
-        g.fillRect(0, 0, im.width, im.height)
-        g.color = fg
-        g.font = font
-        g.drawString(text, pad, pad + fm.ascent)
-        g.dispose()
-        return im
+    private fun gray(res: String): Triple<IntArray, Int, Int> {
+        val d = java.io.DataInputStream(javaClass.classLoader!!.getResourceAsStream(res))
+        val w = d.readInt()
+        val h = d.readInt()
+        val raw = ByteArray(w * h)
+        d.readFully(raw)
+        return Triple(IntArray(w * h) { raw[it].toInt() and 255 }, w, h)
     }
 
-    private fun pixels(im: BufferedImage): IntArray {
-        val px = IntArray(im.width * im.height)
-        im.getRGB(0, 0, im.width, im.height, px, 0, im.width)
-        return px
+    // نلوّن صورة رمادية: الأغمق يصير لون الحبر والأفتح لون الخلفية
+    private fun colorize(g: IntArray, w: Int, h: Int, fg: Int, bg: Int): Img {
+        var lo = 255
+        var hi = 0
+        for (v in g) {
+            if (v < lo) lo = v
+            if (v > hi) hi = v
+        }
+        val span = (hi - lo).coerceAtLeast(1)
+        val fr = (fg shr 16) and 255; val fgr = (fg shr 8) and 255; val fb = fg and 255
+        val br = (bg shr 16) and 255; val bgr = (bg shr 8) and 255; val bb = bg and 255
+        val out = IntArray(g.size)
+        for (i in g.indices) {
+            val t = (g[i] - lo).toFloat() / span          // 0 = حبر، 1 = خلفية
+            val r = (fr + (br - fr) * t).toInt().coerceIn(0, 255)
+            val gg = (fgr + (bgr - fgr) * t).toInt().coerceIn(0, 255)
+            val b = (fb + (bb - fb) * t).toInt().coerceIn(0, 255)
+            out[i] = (0xFF shl 24) or (r shl 16) or (gg shl 8) or b
+        }
+        return Img(out, w, h)
     }
 
     private fun reads(g: IntArray, w: Int, h: Int): List<String> {
@@ -53,90 +55,69 @@ class ColorContrastTest {
         return PhoneScan.findAll(null, all.joinToString("\n"))
     }
 
-    // أزواج (نص، خلفية). الأخيرة متقاربة الإضاءة عمداً: هذي هي
-    // الحالات التي يُتوقع أن تعمى عنها الإضاءة المعتادة.
+    private fun rgb(r: Int, g: Int, b: Int) = (r shl 16) or (g shl 8) or b
+
+    private fun luminance(c: Int) =
+        (77 * ((c shr 16) and 255) + 150 * ((c shr 8) and 255) + 29 * (c and 255)) shr 8
+
+    // أزواج (حبر، خلفية). الأخيرة متقاربة الإضاءة عمداً.
     private val pairs = listOf(
-        "أسود على أبيض" to (Color(0, 0, 0) to Color(255, 255, 255)),
-        "أبيض على أسود" to (Color(255, 255, 255) to Color(0, 0, 0)),
-        "أبيض على أحمر" to (Color(255, 255, 255) to Color(200, 20, 20)),
-        "أبيض على أزرق" to (Color(255, 255, 255) to Color(20, 40, 160)),
-        "أبيض على أخضر" to (Color(255, 255, 255) to Color(10, 110, 60)),
-        "أسود على أصفر" to (Color(0, 0, 0) to Color(250, 220, 40)),
-        "أحمر على أبيض" to (Color(190, 20, 20) to Color(255, 255, 255)),
-        "أزرق على أبيض" to (Color(20, 40, 170) to Color(255, 255, 255)),
-        "أصفر على أزرق" to (Color(250, 220, 40) to Color(20, 40, 160)),
-        "أبيض على رمادي" to (Color(255, 255, 255) to Color(120, 120, 120)),
-        // إضاءة متقاربة، ولون مختلف تماماً
-        "أحمر على أخضر" to (Color(190, 30, 30) to Color(20, 120, 50)),
-        "أحمر على رمادي" to (Color(200, 25, 25) to Color(105, 105, 105)),
-        "أزرق على بني" to (Color(40, 60, 190) to Color(120, 70, 20)),
-        "أخضر على رمادي" to (Color(30, 140, 60) to Color(125, 125, 125)),
-        "بنفسجي على زيتوني" to (Color(130, 40, 160) to Color(95, 100, 30)),
-        "برتقالي على سماوي" to (Color(230, 120, 20) to Color(60, 170, 200))
+        Triple("أسود على أبيض", rgb(0, 0, 0), rgb(255, 255, 255)),
+        Triple("أبيض على أسود", rgb(255, 255, 255), rgb(0, 0, 0)),
+        Triple("أبيض على أحمر", rgb(255, 255, 255), rgb(200, 20, 20)),
+        Triple("أبيض على أزرق", rgb(255, 255, 255), rgb(20, 40, 160)),
+        Triple("أبيض على أخضر", rgb(255, 255, 255), rgb(10, 110, 60)),
+        Triple("أسود على أصفر", rgb(0, 0, 0), rgb(250, 220, 40)),
+        Triple("أحمر على أبيض", rgb(190, 20, 20), rgb(255, 255, 255)),
+        Triple("أزرق على أبيض", rgb(20, 40, 170), rgb(255, 255, 255)),
+        Triple("أصفر على أزرق", rgb(250, 220, 40), rgb(20, 40, 160)),
+        Triple("أبيض على رمادي", rgb(255, 255, 255), rgb(120, 120, 120)),
+        Triple("أحمر على أخضر", rgb(190, 30, 30), rgb(20, 120, 50)),
+        Triple("أحمر على رمادي", rgb(200, 25, 25), rgb(105, 105, 105)),
+        Triple("أزرق على بني", rgb(40, 60, 190), rgb(120, 70, 20)),
+        Triple("أخضر على رمادي", rgb(30, 140, 60), rgb(125, 125, 125)),
+        Triple("بنفسجي على زيتوني", rgb(130, 40, 160), rgb(95, 100, 30)),
+        Triple("برتقالي على سماوي", rgb(230, 120, 20), rgb(60, 170, 200))
     )
 
-    private val numbers = listOf(
-        "07301234567", "07412345678", "07512345678", "07612345678",
-        "07712345678", "07812345678", "07912345678", "0770 015 5711"
+    private val cases = mapOf(
+        "scan0.gray" to "07701234567",
+        "scan1.gray" to "07801234567",
+        "scan2.gray" to "07501234567",
+        "scan3.gray" to "07901234567",
+        "sign_white_on_red_1280.gray" to "07700155711"
     )
-
-    private fun fonts(): List<Font> {
-        val out = ArrayList<Font>()
-        for (name in listOf(Font.SANS_SERIF, Font.SERIF, Font.MONOSPACED)) {
-            for (style in listOf(Font.PLAIN, Font.BOLD)) {
-                for (size in listOf(34, 48)) out.add(Font(name, style, size))
-            }
-        }
-        return out
-    }
-
-    private class Score(var tried: Int = 0, var hit: Int = 0, var wrong: Int = 0)
 
     @Test
     fun measureWhereTheScannerGoesBlind() {
-        val byPair = LinkedHashMap<String, Pair<Score, Score>>()
-        val fs = fonts()
+        var hl = 0; var hp = 0; var total = 0
+        var wrongL = 0; var wrongP = 0
+        val lines = ArrayList<String>()
 
-        for ((label, cols) in pairs) {
-            val sLuma = Score()
-            val sPca = Score()
-            for (num in numbers) {
-                val plain = num.replace(" ", "")
-                for (arabic in listOf(false, true)) {
-                    val text = if (arabic) arabicDigits(num) else num
-                    for (f in fs) {
-                        if (arabic && !f.canDisplay('٧')) continue
-                        val im = render(text, f, cols.first, cols.second, 14)
-                        val px = pixels(im)
-                        for ((score, g) in listOf(
-                            sLuma to Gray.luma(px),
-                            sPca to Gray.principal(px)
-                        )) {
-                            score.tried++
-                            val got = reads(g, im.width, im.height)
-                            if (plain in got) score.hit++
-                            if (got.any { it != plain }) score.wrong++
-                        }
-                    }
-                }
+        for ((label, fg, bg) in pairs) {
+            var pl = 0; var pp = 0; var n = 0
+            for ((res, want) in cases) {
+                val (g, w, h) = gray(res)
+                val im = colorize(g, w, h, fg, bg)
+                val gotL = reads(Gray.luma(im.px), w, h)
+                val gotP = reads(Gray.principal(im.px), w, h)
+                n++
+                if (want in gotL) pl++
+                if (want in gotP) pp++
+                if (gotL.any { it != want }) wrongL++
+                if (gotP.any { it != want }) wrongP++
             }
-            byPair[label] = sLuma to sPca
-        }
-
-        println("COLORMATRIX ===== لون/خلفية : إضاءة -> تباين لوني =====")
-        var tl = 0; var hl = 0; var wl = 0
-        var tp = 0; var hp = 0; var wp = 0
-        for ((label, s) in byPair) {
-            val (l, p) = s
-            tl += l.tried; hl += l.hit; wl += l.wrong
-            tp += p.tried; hp += p.hit; wp += p.wrong
-            println(
-                "COLORMATRIX %-22s إضاءة %3d/%-3d  تباين %3d/%-3d  مخترع %d/%d"
-                    .format(label, l.hit, l.tried, p.hit, p.tried, l.wrong, p.wrong)
+            hl += pl; hp += pp; total += n
+            val dl = Math.abs(luminance(fg) - luminance(bg))
+            lines.add(
+                "COLORMATRIX %-20s فرق الإضاءة %3d  |  إضاءة %d/%d  تباين لوني %d/%d"
+                    .format(label, dl, pl, n, pp, n)
             )
         }
-        println("COLORMATRIX TOTAL إضاءة $hl/$tl  تباين $hp/$tp  مخترع-إضاءة $wl  مخترع-تباين $wp")
 
-        assertTrue("ما تولّدت أي حالة", tl > 0)
+        lines.forEach { println(it) }
+        println("COLORMATRIX TOTAL إضاءة $hl/$total  تباين لوني $hp/$total")
+        println("COLORMATRIX WRONG إضاءة $wrongL  تباين لوني $wrongP")
+        assertTrue("ما تولّدت أي حالة", total > 0)
     }
 }
