@@ -71,6 +71,8 @@ object PhoneScan {
         if (d.length < 8 || d.length > 15) return null
         iraqi(d, plus)?.let { return it }
         // رقم دولي بمفتاح صريح: تحقق بالمكتبة
+        // لا يوجد مفتاح دولة يبدأ بصفر: +0… دائماً قراءة خاطئة
+        if (plus && d.startsWith("0")) return null
         if (plus && !d.startsWith("964")) {
             val u = util(ctx)
             if (u != null) {
@@ -81,8 +83,9 @@ object PhoneScan {
                 }
                 return null
             }
-            // لا تحقق متاح (الاختبارات فقط؛ على الجهاز المكتبة موجودة دائماً)
-            if (d.length >= 9) return "+$d"
+            // لا تحقق متاح: نرفض بدل أن نقبل رقماً دولياً غير محقَّق،
+            // لأن القبول هنا يمرّر اختراعات القراءة.
+            return null
         }
         return null
     }

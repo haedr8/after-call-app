@@ -429,22 +429,25 @@ class ScanActivity : ComponentActivity() {
             return
         }
         val found = LinkedHashSet<String>()
-        // العربي أولاً: سريع ويعمل داخل التطبيق بلا انتظار خدمات خارجية
-        val ar = arabic
-        if (ar != null && ar.ready) {
-            try {
-                found.addAll(PhoneScan.findAll(applicationContext, ar.read(bmp).joinToString("\n")))
-            } catch (e: Throwable) {
-            }
+        // اللاتيني أولاً: الوصولات واللافتات المطبوعة أرقامها لاتينية،
+        // وقارئ جوجل أدق عليها بكثير. وبمهلة ثماني ثوانٍ حتى لا يبقى
+        // المستخدم أمام «جارٍ قراءة الصورة…» بلا نهاية.
+        //
+        // كان العربي يسبقه، فصار يقرأ وصلاً لاتينياً ويطلّع رقماً مخترعاً
+        // ثم لا يُستدعى قارئ جوجل أصلاً لأن «لقينا شيئاً».
+        try {
+            val t = com.google.android.gms.tasks.Tasks.await(
+                mlk.process(InputImage.fromBitmap(bmp, 0)), 8, java.util.concurrent.TimeUnit.SECONDS
+            )
+            found.addAll(PhoneScan.findAll(applicationContext, t.text))
+        } catch (e: Throwable) {
         }
-        // ثم اللاتيني، وبمهلة: بدونها قد ينتظر التطبيق إلى ما لا نهاية
-        // ويبقى المستخدم أمام «جارٍ قراءة الصورة…» بلا نتيجة.
-        if (found.isEmpty()) {
+        // ثم العربي، وبشرط التأكيد: لا نقبل رقماً إلا إذا تكرّر بأكثر من
+        // مقياس، وإلا قَبِلنا اختراعات الشبكة.
+        val ar = arabic
+        if (found.isEmpty() && ar != null && ar.ready) {
             try {
-                val t = com.google.android.gms.tasks.Tasks.await(
-                    mlk.process(InputImage.fromBitmap(bmp, 0)), 8, java.util.concurrent.TimeUnit.SECONDS
-                )
-                found.addAll(PhoneScan.findAll(applicationContext, t.text))
+                found.addAll(ar.readConfirmed(applicationContext, bmp))
             } catch (e: Throwable) {
             }
         }

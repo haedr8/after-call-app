@@ -60,15 +60,35 @@ class ReceiptLatinTest {
         }
     }
 
+    // قاعدة التأكيد المطبّقة في DigitOcr.readConfirmed
+    private fun confirmed(res: String) =
+        agreement(res).filter { it.value >= 2 }.keys
+
     @Test
     fun theArabicScannerMustNotInventNumbersFromALatinReceipt() {
-        val t = agreement("receipt_latin.gray")
-        val invented = t.keys.filter { it !in real }
-        println("RECEIPT INVENTED: " + t.entries.filter { it.key !in real }
-            .joinToString { it.key + "x" + it.value })
+        val out = confirmed("receipt_latin.gray")
+        val invented = out.filter { it !in real }
+        println("RECEIPT CONFIRMED: " + out)
         assertTrue(
             "الماسح العربي اخترع أرقاماً من وصل لاتيني: $invented",
             invented.isEmpty()
         )
+    }
+
+    @Test
+    fun confirmationMustNotLoseRealNumbers() {
+        val cases = mapOf(
+            "scan0.gray" to "07701234567",
+            "scan1.gray" to "07801234567",
+            "scan2.gray" to "07501234567",
+            "scan3.gray" to "07901234567",
+            "sign_white_on_red_1280.gray" to "07700155711",
+            "sign_frame_720.gray" to "07700155711"
+        )
+        for ((f, want) in cases) {
+            val out = confirmed(f)
+            assertTrue("$f: ضاع الرقم الحقيقي بعد شرط التأكيد، طلع $out", want in out)
+            assertTrue("$f: بقي رقم مخترع: $out", out.all { it == want })
+        }
     }
 }

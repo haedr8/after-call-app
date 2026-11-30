@@ -38,6 +38,61 @@ class DigitOcr(ctx: Context) {
 
     // invert = null ‏→ يختار الشكل تلقائياً ويتوقف عند النجاح (الوضع المعتاد)
     // invert = false/true ‏→ شكل واحد محدّد
+    // أرقام مؤكّدة من صورة من المعرض.
+    //
+    // الماسح العربي قد يقرأ نصاً لاتينياً أو زخرفة فيطلّع سلسلة أرقام
+    // تصادف أنها تشبه رقم هاتف عراقي. حصل هذا فعلاً مع وصل مطعم: طلع
+    // رقم غير موجود بالورقة إطلاقاً، والمستخدم كاد يتصل به.
+    //
+    // الرقم الحقيقي يُقرأ نفسه عبر عدة مقاييس (٤ إلى ٥ من أصل ١٠ في
+    // قياساتنا)، أما المخترع فيظهر مرة واحدة من مقياس واحد. فلا نقبل
+    // إلا ما تكرر مرتين فأكثر.
+    fun readConfirmed(ctx: android.content.Context?, src: Bitmap, maxW: Int = 1280): List<String> {
+        val n = net ?: return emptyList()
+        return try {
+            val b = scaled(src, maxW)
+            val g = grayOf(b)
+            val w = b.width
+            val h = b.height
+            val tally = LinkedHashMap<String, Int>()
+            for (inv in listOf(false, true)) {
+                val s2 = if (inv) IntArray(g.size) { 255 - g[it] } else g
+                for (div in DIVS) {
+                    val lines = DigitCore.read(s2, w, h, n, (w / div) or 1)
+                    if (lines.isEmpty()) continue
+                    for (num in PhoneScan.findAll(ctx, lines.joinToString("\n")).toSet()) {
+                        tally[num] = (tally[num] ?: 0) + 1
+                    }
+                }
+            }
+            tally.entries.filter { it.value >= MIN_AGREE }.map { it.key }
+        } catch (e: Throwable) {
+            emptyList()
+        }
+    }
+
+    private const val MIN_AGREE = 2
+
+    private fun scaled(src: Bitmap, maxW: Int): Bitmap {
+        if (src.width <= maxW) return src
+        return Bitmap.createScaledBitmap(
+            src, maxW, (src.height * maxW.toFloat() / src.width).toInt().coerceAtLeast(1), true
+        )
+    }
+
+    private fun grayOf(b: Bitmap): IntArray {
+        val w = b.width
+        val h = b.height
+        val px = IntArray(w * h)
+        b.getPixels(px, 0, w, 0, 0, w, h)
+        val g = IntArray(w * h)
+        for (i in px.indices) {
+            val p = px[i]
+            g[i] = (77 * ((p shr 16) and 255) + 150 * ((p shr 8) and 255) + 29 * (p and 255)) shr 8
+        }
+        return g
+    }
+
     fun read(src: Bitmap, maxW: Int = 1280, invert: Boolean? = null): List<String> {
         val n = net ?: return emptyList()
         return try {
