@@ -71,7 +71,7 @@ class DigitOcr(ctx: Context) {
         }
     }
 
-    private const val MIN_AGREE = 2
+    private val MIN_AGREE = 2
 
     private fun scaled(src: Bitmap, maxW: Int): Bitmap {
         if (src.width <= maxW) return src
