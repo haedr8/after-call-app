@@ -209,11 +209,11 @@ class CallDialogActivity : Activity() {
     }
 
     private fun askNumber() {
-        val et = EditText(this)
+        val et = T.edit(this)
         et.inputType = android.text.InputType.TYPE_CLASS_PHONE
         et.hint = "07xxxxxxxxx"
         et.textDirection = View.TEXT_DIRECTION_LTR
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("رقم الزبون")
             .setView(et)
             .setPositiveButton("تم") { _, _ ->
@@ -286,7 +286,7 @@ class CallDialogActivity : Activity() {
         val pad = T.dp(this, 18)
         box.setPadding(pad, T.dp(this, 8), pad, 0)
 
-        val et = EditText(this)
+        val et = T.edit(this)
         et.hint = "مثال: عمارة 5 / الطابق 3 / الباب الأزرق / يحتاج نداء"
         et.layoutDirection = View.LAYOUT_DIRECTION_RTL
         et.setText(a.text)
@@ -300,15 +300,18 @@ class CallDialogActivity : Activity() {
             } else ""
             box.addView(T.label(this, "موقع محفوظ $when_", 13f, T.MUTED), T.gap(this, 10))
             box.addView(T.button(this, "\uD83D\uDDFA افتح العنوان بالخريطة", false) {
+                dlg.dismiss()
                 openSavedAddr()
             }, T.gap(this, 8))
         }
         box.addView(T.button(this, "\uD83D\uDCCD احفظ موقعي الحالي كعنوان الزبون", true) {
             Store.setNote(this, number, et.text.toString())
+            dlg.dismiss()
             saveAddrHere()
         }, T.gap(this, 8))
 
-        val b = AlertDialog.Builder(this)
+        lateinit var dlg: AlertDialog
+        val b = T.dialog(this)
             .setTitle("عنوان هذا الزبون")
             .setView(box)
             .setPositiveButton("حفظ") { _, _ ->
@@ -322,7 +325,8 @@ class CallDialogActivity : Activity() {
                 refreshNote()
             }
         }
-        b.show()
+        dlg = b.create()
+        dlg.show()
     }
 
     private fun makeBtn(o: Opt): Button {
@@ -472,7 +476,7 @@ class CallDialogActivity : Activity() {
         if (Store.waPref(this) == "ask" &&
             Store.isInstalled(this, Store.WA) && Store.isInstalled(this, Store.WA_B)
         ) {
-            AlertDialog.Builder(this)
+            T.dialog(this)
                 .setTitle("أي واتساب؟")
                 .setItems(arrayOf("واتساب العادي", "واتساب للأعمال (Business)")) { _, w ->
                     go(if (w == 0) Store.WA else Store.WA_B)
@@ -579,7 +583,7 @@ class CallDialogActivity : Activity() {
         if (Store.waPref(this) == "ask" &&
             Store.isInstalled(this, Store.WA) && Store.isInstalled(this, Store.WA_B)
         ) {
-            AlertDialog.Builder(this)
+            T.dialog(this)
                 .setTitle("أي واتساب؟")
                 .setItems(arrayOf("واتساب العادي", "واتساب للأعمال (Business)")) { _, w ->
                     launchWa(text, if (w == 0) Store.WA else Store.WA_B)

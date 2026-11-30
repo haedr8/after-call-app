@@ -213,7 +213,7 @@ class MainActivity : Activity() {
     }
 
     private fun disclosure() {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("اجعل حولني تطبيق الهاتف")
             .setMessage(
                 "«حولني» تطبيق اتصال كامل: لوحة أرقام، سجل مكالمات، واستقبال وإنهاء المكالمات.\n\n" +
@@ -244,7 +244,7 @@ class MainActivity : Activity() {
     }
 
     private fun showHow() {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("كيف يعمل التطبيق")
             .setMessage(
                 "1) فعّل «تطبيق الهاتف الافتراضي» من الشاشة الرئيسية.\n" +
@@ -285,7 +285,7 @@ class MainActivity : Activity() {
         tv.setTextIsSelectable(true)
         val sv = ScrollView(this)
         sv.addView(tv)
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("تشخيص المشاكل")
             .setView(sv)
             .setPositiveButton("📋 نسخ") { _, _ ->
@@ -328,7 +328,7 @@ class MainActivity : Activity() {
         tv.gravity = Gravity.CENTER
         tv.setPadding(dp(20), dp(16), dp(20), dp(8))
         tv.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setView(tv)
             .setPositiveButton("آمين 🤍", null)
             .show()
@@ -392,7 +392,7 @@ class MainActivity : Activity() {
     }
 
     private fun showOemHelp() {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("حتى لا يوقف الهاتف التطبيق")
             .setMessage(Oem.allTips())
             .setPositiveButton("فتح الإعدادات") { _, _ -> Oem.openAutostart(this) }

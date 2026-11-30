@@ -265,7 +265,7 @@ class BudgetActivity : Activity() {
     }
 
     private fun input(hint: String, number: Boolean, text: String = ""): EditText {
-        val et = EditText(this)
+        val et = T.edit(this)
         et.hint = hint
         et.layoutDirection = View.LAYOUT_DIRECTION_RTL
         if (number) {
@@ -287,7 +287,7 @@ class BudgetActivity : Activity() {
     private fun askSalary() {
         val cur = Budget.salary(this)
         val et = input("مثال: 750000", true, if (cur > 0) cur.toString() else "")
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("راتبك (أو المبلغ اللي تبدأ فيه)")
             .setView(box(et))
             .setPositiveButton("حفظ") { _, _ ->
@@ -307,7 +307,7 @@ class BudgetActivity : Activity() {
     private fun askAmount(title: String, cat: String, old: Entry?, income: Boolean) {
         val a = input("المبلغ", true, if (old != null) old.amount.toString() else "")
         val n = input("ملاحظة (اختياري)", false, old?.note ?: "")
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle(title + " — " + cat)
             .setView(box(a, n))
             .setPositiveButton("حفظ") { _, _ ->
@@ -331,7 +331,7 @@ class BudgetActivity : Activity() {
 
     private fun askNewCat() {
         val et = input("مثال: 🚬 سكائر", false)
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("تصنيف جديد")
             .setView(box(et))
             .setPositiveButton("التالي") { _, _ ->
@@ -346,13 +346,13 @@ class BudgetActivity : Activity() {
     }
 
     private fun entryMenu(e: Entry) {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle(e.cat + " — " + Budget.fmt(e.amount))
             .setItems(arrayOf("✏️ تعديل", "🗑 حذف")) { _, w ->
                 if (w == 0) {
                     askAmount(if (e.income) "دخل إضافي" else "مصروف", e.cat, e, e.income)
                 } else {
-                    AlertDialog.Builder(this)
+                    T.dialog(this)
                         .setTitle("حذف العملية؟")
                         .setPositiveButton("حذف") { _, _ ->
                             Budget.delete(this, e.id)
@@ -367,7 +367,7 @@ class BudgetActivity : Activity() {
     }
 
     private fun askClearAll(n: Int) {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("مسح كل العمليات؟")
             .setMessage("تُحذف " + n + " عملية من الدورة الحالية ويبقى راتبك كما هو. لا يمكن التراجع.")
             .setPositiveButton("مسح") { _, _ ->
@@ -384,7 +384,7 @@ class BudgetActivity : Activity() {
         cb.text = (if (rem >= 0) "أضف المتبقي لراتب الدورة الجديدة (" else "اخصم العجز من الدورة الجديدة (") +
             Budget.fmt(Math.abs(rem)) + ")"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("بدء دورة جديدة")
             .setMessage("تُحفظ الدورة الحالية بسجل الدورات السابقة وتبدأ عمليات جديدة.")
             .setView(box(et, cb))
@@ -437,10 +437,10 @@ class BudgetActivity : Activity() {
             }
             bodies.add(sb.toString())
         }
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("الدورات السابقة")
             .setItems(names.toTypedArray()) { _, w ->
-                AlertDialog.Builder(this).setMessage(bodies[w]).setPositiveButton("تمام", null).show()
+                T.dialog(this).setMessage(bodies[w]).setPositiveButton("تمام", null).show()
             }
             .setNegativeButton("إغلاق", null)
             .show()
@@ -466,7 +466,7 @@ class BudgetActivity : Activity() {
         cb.text = "سجّل المبلغ بميزانيتي (يُضاف لرصيدي إذا اقترضت، ويُخصم إذا أقرضت)"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
         cb.isChecked = true
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("دين جديد")
             .setView(ScrollView(this).also { it.addView(box(rg, who, amt, note, cb)) })
             .setPositiveButton("حفظ") { _, _ ->
@@ -492,13 +492,13 @@ class BudgetActivity : Activity() {
     }
 
     private fun debtMenu(d: Debt) {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle(d.who + " — " + Budget.fmt(d.left))
             .setItems(arrayOf(if (d.owe) "💸 سددت دفعة" else "💵 استلمت دفعة", "✅ تم السداد كاملاً", "🗑 حذف")) { _, w ->
                 when (w) {
                     0 -> askPayment(d, false)
                     1 -> askPayment(d, true)
-                    else -> AlertDialog.Builder(this)
+                    else -> T.dialog(this)
                         .setTitle("حذف هذا الدين؟")
                         .setPositiveButton("حذف") { _, _ ->
                             Budget.deleteDebt(this, d.id)
@@ -518,7 +518,7 @@ class BudgetActivity : Activity() {
         cb.text = if (d.owe) "سجّلها بمصاريفي (تُخصم من رصيدي)" else "سجّلها بميزانيتي (تُضاف لرصيدي)"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
         cb.isChecked = true
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle(if (d.owe) "سداد لـ " + d.who else "استلام من " + d.who)
             .setView(box(amt, cb))
             .setPositiveButton("حفظ") { _, _ ->

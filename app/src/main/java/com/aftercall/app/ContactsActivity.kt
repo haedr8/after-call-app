@@ -85,7 +85,7 @@ class ContactsActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(110), dp(44)))
         root.addView(top)
 
-        val et = EditText(this)
+        val et = T.edit(this)
         et.hint = "ابحث بالاسم أو الرقم"
         et.layoutDirection = View.LAYOUT_DIRECTION_RTL
         et.setSingleLine()
@@ -175,7 +175,7 @@ class ContactsActivity : Activity() {
     }
 
     private fun menu(c: C) {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle(c.name)
             .setItems(arrayOf("✏️ تعديل جهة الاتصال", "🗑 حذف جهة الاتصال", "📋 نسخ الرقم")) { _, w ->
                 when (w) {
@@ -200,7 +200,7 @@ class ContactsActivity : Activity() {
     }
 
     private fun askDelete(c: C) {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("حذف «" + c.name + "»؟")
             .setMessage("تُحذف جهة الاتصال من هاتفك بكل أرقامها، ولا يمكن التراجع.")
             .setPositiveButton("حذف") { _, _ -> doDelete(c) }

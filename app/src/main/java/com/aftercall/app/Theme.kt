@@ -1,5 +1,6 @@
 package com.aftercall.app
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -62,6 +63,30 @@ object T {
     }
 
     // تُستدعى في بداية كل شاشة: تقرأ الإعداد وتضبط الألوان
+    // النوافذ المنبثقة تتبع المظهر أيضاً، وإلا بقيت بيضاء ونصّها فاتح فلا يُقرأ
+    // حقول الكتابة تأخذ ألوان المظهر، وإلا بقي نصّها غامقاً على خلفية غامقة
+    fun edit(c: Context): android.widget.EditText {
+        val e = android.widget.EditText(c)
+        e.setTextColor(INK)
+        e.setHintTextColor(MUTED)
+        if (dark) {
+            e.background = shape(c, WHITE, 10)
+            val pad = dp(c, 10)
+            e.setPadding(pad, pad, pad, pad)
+            try {
+                e.backgroundTintList = ColorStateList.valueOf(WHITE)
+            } catch (ex: Exception) {
+            }
+        }
+        return e
+    }
+
+    fun dialog(c: Context): AlertDialog.Builder = AlertDialog.Builder(
+        c,
+        if (dark) android.R.style.Theme_Material_Dialog_Alert
+        else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+    )
+
     fun sync(c: Context) {
         val want = Night.isDark(c)
         if (want == dark && initialised) return

@@ -284,7 +284,7 @@ class InCallActivity : Activity() {
                 return
             }
             val names = accts.map { tm.getPhoneAccount(it)?.label?.toString() ?: "SIM" }.toTypedArray()
-            AlertDialog.Builder(this)
+            T.dialog(this)
                 .setTitle("اتصال عبر أي شريحة؟")
                 .setItems(names) { _, w -> p.phoneAccountSelected(accts[w], false) }
                 .setNegativeButton("إلغاء") { _, _ -> p.disconnect() }
@@ -331,7 +331,7 @@ class InCallActivity : Activity() {
         }.toTypedArray()
         val cur = CallManager.currentEndpoint
         val i = list.indexOfFirst { it == cur }
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("مخرج الصوت")
             .setSingleChoiceItems(names, i) { d, w ->
                 try {
@@ -383,7 +383,7 @@ class InCallActivity : Activity() {
             return
         }
         val i = routes.indexOf(current)
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("مخرج الصوت")
             .setSingleChoiceItems(names.toTypedArray(), i) { d, w ->
                 setRoute(routes[w])
@@ -403,7 +403,7 @@ class InCallActivity : Activity() {
 
     private fun dtmf(c: Call) {
         val keys = "123456789*0#".toCharArray().map { it.toString() }.toTypedArray()
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("إرسال أرقام")
             .setItems(keys) { _, i ->
                 try {

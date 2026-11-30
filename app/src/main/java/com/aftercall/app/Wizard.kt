@@ -138,7 +138,7 @@ object Wizard {
         if (i >= all.size) return
         val s = all[i]
         val last = i == all.size - 1
-        val d = AlertDialog.Builder(a)
+        val d = T.dialog(a)
             .setTitle("الخطوة " + (i + 1) + " من " + all.size + ": " + s.title)
             .setMessage(s.msg)
             .setCancelable(false)

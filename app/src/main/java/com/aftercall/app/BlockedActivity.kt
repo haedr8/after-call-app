@@ -97,16 +97,16 @@ class BlockedActivity : Activity() {
         box.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val pad = dp(18)
         box.setPadding(pad, dp(8), pad, 0)
-        val num = EditText(this)
+        val num = T.edit(this)
         num.hint = "رقم الهاتف"
         num.inputType = android.text.InputType.TYPE_CLASS_PHONE
         num.setText(prefill)
         box.addView(num)
-        val why = EditText(this)
+        val why = T.edit(this)
         why.hint = "السبب (اختياري)"
         why.layoutDirection = View.LAYOUT_DIRECTION_RTL
         box.addView(why)
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("حظر رقم")
             .setView(box)
             .setPositiveButton("حظر") { _, _ ->

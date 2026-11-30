@@ -28,6 +28,7 @@ object Night {
 
     fun setMode(c: Context, m: String) {
         p(c).edit().putString(KEY, m).apply()
+        cachedAt = 0L
     }
 
     fun label(m: String): String = when (m) {
@@ -37,11 +38,24 @@ object Night {
         else -> "تلقائي (غروب وشروق الشمس)"
     }
 
-    fun isDark(c: Context): Boolean = when (mode(c)) {
-        LIGHT -> false
-        DARK -> true
-        SYSTEM -> systemDark(c)
-        else -> autoDark(c)
+    // تُستدعى عند فتح كل شاشة، فنحفظ النتيجة دقيقة بدل قراءة الموقع كل مرة
+    private var cached = false
+    private var cachedAt = 0L
+    private var cachedMode = ""
+
+    fun isDark(c: Context): Boolean {
+        val m = mode(c)
+        val now = System.currentTimeMillis()
+        if (m == cachedMode && now - cachedAt < 60_000L) return cached
+        cached = when (m) {
+            LIGHT -> false
+            DARK -> true
+            SYSTEM -> systemDark(c)
+            else -> autoDark(c)
+        }
+        cachedMode = m
+        cachedAt = now
+        return cached
     }
 
     private fun systemDark(c: Context): Boolean =

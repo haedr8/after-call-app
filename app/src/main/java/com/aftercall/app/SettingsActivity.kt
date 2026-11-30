@@ -36,7 +36,7 @@ class SettingsActivity : Activity() {
         val modes = arrayOf(Night.AUTO, Night.LIGHT, Night.DARK, Night.SYSTEM)
         val names = modes.map { Night.label(it) }.toTypedArray()
         val now = modes.indexOf(Night.mode(this)).coerceAtLeast(0)
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("الوضع الداكن")
             .setSingleChoiceItems(names, now) { d, w ->
                 Night.setMode(this, modes[w])
@@ -102,7 +102,7 @@ class SettingsActivity : Activity() {
                     toast("تعذر قراءة الملف")
                     return
                 }
-                AlertDialog.Builder(this)
+                T.dialog(this)
                     .setTitle("استعادة نسخة")
                     .setMessage("راح تستبدل بياناتك الحالية ببيانات الملف. تريد تكمل؟")
                     .setPositiveButton("استعادة") { _, _ ->
@@ -157,7 +157,7 @@ class SettingsActivity : Activity() {
         )
         var cur = vals.indexOf(Store.waPref(this))
         if (cur < 0) cur = 0
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("أي واتساب تستخدم للرسائل؟")
             .setSingleChoiceItems(names, cur) { d, w ->
                 Store.setWaPref(this, vals[w])
@@ -275,7 +275,7 @@ class SettingsActivity : Activity() {
         for (t in cur) items.add(t.label + "\n" + t.text)
         items.add("➕ إضافة زر جديد")
         items.add("↩️ استعادة الأزرار الافتراضية")
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("أزرار الرسائل (اضغط على زر لتعديله)")
             .setItems(items.toTypedArray()) { _, w ->
                 when {
@@ -295,17 +295,17 @@ class SettingsActivity : Activity() {
         box.orientation = LinearLayout.VERTICAL
         box.layoutDirection = View.LAYOUT_DIRECTION_RTL
         box.setPadding(dp(20), dp(10), dp(20), dp(4))
-        val l = EditText(this)
+        val l = T.edit(this)
         l.hint = "اسم الزر (مثال: 📍 لوكيشن)"
         l.setSingleLine()
         l.setText(old?.label ?: "")
-        val t = EditText(this)
+        val t = T.edit(this)
         t.hint = "نص الرسالة (اتركه فارغاً ليفتح المحادثة فقط)"
         t.minLines = 2
         t.setText(old?.text ?: "")
         box.addView(l)
         box.addView(t)
-        val b = AlertDialog.Builder(this)
+        val b = T.dialog(this)
             .setTitle(if (old == null) "زر جديد" else "تعديل الزر")
             .setView(box)
             .setCancelable(false)
@@ -346,7 +346,7 @@ class SettingsActivity : Activity() {
             editTemplates()
             return
         }
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("حذف هذا الزر؟")
             .setMessage(list[idx].label)
             .setPositiveButton("حذف") { _, _ ->
@@ -364,7 +364,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun confirmReset() {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("استعادة الأزرار الافتراضية؟")
             .setMessage("كل تعديلاتك على الأزرار راح تنحذف.")
             .setPositiveButton("استعادة") { _, _ ->

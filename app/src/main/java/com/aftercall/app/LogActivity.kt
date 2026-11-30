@@ -201,7 +201,7 @@ class LogActivity : Activity() {
             }
         }
         box.setOnLongClickListener {
-            AlertDialog.Builder(this)
+            T.dialog(this)
                 .setTitle(if (e.name.isNotBlank()) e.name else Store.pretty(e.number))
                 .setItems(
                     arrayOf(
@@ -230,7 +230,7 @@ class LogActivity : Activity() {
     }
 
     private fun askClear() {
-        AlertDialog.Builder(this)
+        T.dialog(this)
             .setTitle("مسح سجل المكالمات")
             .setMessage("راح تنحذف كل المكالمات من سجل الهاتف. ما تكدر ترجعها.")
             .setPositiveButton("مسح الكل") { _, _ -> withWrite { clearAll() } }

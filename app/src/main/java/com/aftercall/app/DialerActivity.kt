@@ -175,7 +175,7 @@ class DialerActivity : Activity() {
 
     private fun showClipMenu() {
         val items = arrayOf("📋 لصق رقم", "📄 نسخ الرقم", "🗑 مسح")
-        android.app.AlertDialog.Builder(this)
+        android.app.T.dialog(this)
             .setItems(items) { _, w ->
                 val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 when (w) {
