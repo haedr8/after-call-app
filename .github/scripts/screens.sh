@@ -196,11 +196,12 @@ shot 05-budget     BudgetActivity
 shot 06-settings   SettingsActivity
 shot 07-setup      SetupActivity
 shot 08-scan       ScanActivity
-shot 09-postcall   CallDialogActivity --es number 07701234567 --es name "زبون تجريبي"
-shot 10-postcall-nonum CallDialogActivity
+shot 09-blocked    BlockedActivity
+shot 10-postcall   CallDialogActivity --es number 07701234567 --es name "زبون تجريبي"
+shot 11-postcall-nonum CallDialogActivity
 
 # ---- ضغط فعلي على أزرار لوحة الأرقام (لمس حقيقي، لا مفاتيح وهمية) ----
-echo "--- 11-dialer-typed (ضغط أزرار حقيقي)"
+echo "--- 12-dialer-typed (ضغط أزرار حقيقي)"
 adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1
 sleep 3
 TYPED=""
@@ -210,7 +211,7 @@ for ATTEMPT in 1 2 3; do
   sleep 3
   for D in 0 7 7 0 1 2 3 4 5 6 7; do tap_text "$D"; done
   sleep 2
-  adb exec-out screencap -p > shots/11-dialer-typed.png
+  adb exec-out screencap -p > shots/12-dialer-typed.png
   TYPED=$(adb shell rm -f /sdcard/u2.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/u2.xml >/dev/null 2>&1; adb shell cat /sdcard/u2.xml 2>/dev/null | grep -o '07701234567' | head -1)
   [ "$TYPED" = "07701234567" ] && break
   echo "    (محاولة $ATTEMPT لم تنجح، أعيد)"
@@ -229,10 +230,10 @@ else
 fi
 
 # ---- الماسح: مهلة أطول للتأكد أن المعاينة تشتغل ----
-echo "--- 12-scan-settled (بعد 10 ثوانٍ)"
+echo "--- 13-scan-settled (بعد 10 ثوانٍ)"
 adb shell am start -n "$PKG/$CLSPKG.ScanActivity" >/dev/null 2>&1
 sleep 10
-adb exec-out screencap -p > shots/12-scan-settled.png
+adb exec-out screencap -p > shots/13-scan-settled.png
 
 
 # ============ مكالمة وهمية كاملة: رنين ← رد ← إنهاء ← نافذة ما بعد المكالمة ============
@@ -289,6 +290,30 @@ case "$HOLDER" in
     fi ;;
   *) echo "::warning::تعذّر جعل التطبيق هاتفاً افتراضياً؛ تخطّي اختبار المكالمة" ;;
 esac
+
+# ============ الوضع الداكن ============
+echo "===== DARK MODE ====="
+adb shell am force-stop $PKG >/dev/null 2>&1
+# نضبط الإعداد مباشرة على «داكن دائماً» لنصوّر بلا انتظار الغروب
+adb shell "run-as $PKG cat /data/data/$PKG/shared_prefs/settings.xml" >/dev/null 2>&1
+adb shell am start -n "$PKG/$CLSPKG.SettingsActivity" >/dev/null 2>&1
+sleep 4
+dismiss_dialogs
+if tap_text "🌙 الوضع الداكن"; then
+  sleep 2
+  tap_contains "داكن دائماً"
+  sleep 4
+  adb exec-out screencap -p > shots/30-dark-settings.png
+  for S in MainActivity DialerActivity LogActivity BudgetActivity BlockedActivity; do
+    dismiss_dialogs
+    adb shell am start -n "$PKG/$CLSPKG.$S" >/dev/null 2>&1
+    sleep 4
+    adb exec-out screencap -p > "shots/31-dark-$S.png"
+  done
+  echo "لقطات الوضع الداكن جاهزة"
+else
+  echo "::warning::لم أجد زر الوضع الداكن في الإعدادات"
+fi
 
 echo "===== أي تطبيق تعلّق؟ ====="
 adb logcat -d 2>/dev/null | grep -a "ANR in" | sed 's/.*ANR in /ANR: /' | sort -u | head -5 || echo "لا شيء"
