@@ -164,6 +164,90 @@ jobs:
           path: app/build/reports/androidTests/**
           if-no-files-found: ignore
 
+  # اختبارات تكسير: الترقية من نسخة قديمة، رفض الأذونات، الخط الكبير،
+  # الضغط بسجل مكالمات حقيقي، والملفات التالفة. كل واحدة تمثّل شيئاً
+  # يحصل للمستخدم فعلاً.
+  hard:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: haulni-apk
+          path: apk
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.13
+
+      - name: Decode signing key
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KS" ]; then echo "KEYSTORE_BASE64 secret is missing"; exit 1; fi
+          echo "$KS" | base64 -d > "${{ github.workspace }}/release.jks"
+
+      # النسخة القديمة التي على أجهزة المختبرين، نبنيها من آخر تاك
+      - name: Build the previous released version
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_NAME: old
+          GITHUB_RUN_NUMBER: 1
+        run: |
+          set -e
+          TAG=$(git tag --sort=-v:refname | head -1)
+          if [ -z "$TAG" ]; then echo "::warning::ما كو تاك سابق"; exit 0; fi
+          echo "النسخة القديمة من: $TAG"
+          git worktree add /tmp/old "$TAG"
+          cp -r .github /tmp/old/.github 2>/dev/null || true
+          cd /tmp/old
+          gradle assembleRelease --stacktrace -q || {
+            echo "::warning::ما انبنت النسخة القديمة؛ سيتخطّى اختبار الترقية"
+            exit 0
+          }
+          mkdir -p "$GITHUB_WORKSPACE/oldapk"
+          cp app/build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/oldapk/" || true
+          ls -la "$GITHUB_WORKSPACE/oldapk/" || true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Hardening tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/harden.sh
+
+      - name: Publish hardening screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hardening-shots
+          path: shots/**
+          if-no-files-found: ignore
+
   # يشغّل التطبيق على أقدم نسخة أندرويد يدعمها (٨) وعلى نسخة حديثة،
   # لمسك ما ينهار على الأجهزة القديمة والرخيصة.
   smoke:
