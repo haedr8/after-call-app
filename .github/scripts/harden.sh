@@ -109,7 +109,11 @@ check_data() {  # هل نجت البيانات؟
     echo "    البيانات نجت: العنوان وإحداثياته والمصروف"
     return 0
   fi
-  echo "::error::ضاعت بيانات المستخدم بالترقية"
+  if [ "${AFTER_INSTALL:-1}" = "1" ]; then
+    echo "::error::التطبيق مسح بيانات المستخدم أول ما فتح بعد الترقية"
+  else
+    echo "::error::ضاعت بيانات المستخدم عند التثبيت نفسه"
+  fi
   echo "    notes: $(echo "$n" | head -c 200)"
   echo "    budget: $(echo "$b" | head -c 120)"
   FAIL=1
@@ -137,6 +141,16 @@ else
       echo "::error::فشلت الترقية فوق النسخة القديمة"
       FAIL=1
     else
+      # نفحص قبل أن نشغّل التطبيق: هذا يفصل بين «التثبيت مسحها»
+      # و«التطبيق مسحها أول ما فتح»
+      if adb shell cat /data/data/$PKG/shared_prefs/notes.xml 2>/dev/null | grep -qa "bait abu ali"; then
+        echo "    بعد التثبيت وقبل التشغيل: البيانات موجودة"
+        AFTER_INSTALL=1
+      else
+        echo "    بعد التثبيت وقبل التشغيل: البيانات مفقودة"
+        AFTER_INSTALL=0
+        adb shell ls -la /data/data/$PKG/shared_prefs 2>&1 | sed 's/^/      /' | head -8
+      fi
       adb shell am start -n "$PKG/$CLSPKG.MainActivity" >/dev/null 2>&1
       sleep 8
       adb exec-out screencap -p > shots/40-after-upgrade.png 2>/dev/null || true
