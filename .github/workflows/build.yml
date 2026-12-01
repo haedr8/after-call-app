@@ -208,10 +208,16 @@ jobs:
           GITHUB_RUN_NUMBER: 1
         run: |
           set -e
-          TAG=$(git tag --sort=-v:refname | head -1)
-          if [ -z "$TAG" ]; then echo "::warning::ما كو تاك سابق"; exit 0; fi
-          echo "النسخة القديمة من: $TAG"
-          git worktree add /tmp/old "$TAG"
+          # لا ينفع تاك قديم: اسم الحزمة تغيّر يوم صنع نسخة كوكل بلاي،
+          # وتثبيت حزمة باسم مختلف ليس ترقية بل تطبيق ثانٍ. فنأخذ أقدم
+          # كوميت يحمل اسم الحزمة الحالي، وهو أقدم نسخة يمكن أن تكون
+          # على جهاز مستخدم اليوم.
+          APPID=$(grep -m1 applicationId app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          echo "اسم الحزمة الحالي: $APPID"
+          REF=$(git log --reverse --format=%H -S"$APPID" -- app/build.gradle.kts | head -1)
+          if [ -z "$REF" ]; then echo "::warning::ما لكيت نسخة سابقة بنفس اسم الحزمة"; exit 0; fi
+          echo "النسخة القديمة من: $REF ($(git show -s --format=%ad --date=short $REF))"
+          git worktree add /tmp/old "$REF"
           cp -r .github /tmp/old/.github 2>/dev/null || true
           cd /tmp/old
           gradle assembleRelease --stacktrace -q || {

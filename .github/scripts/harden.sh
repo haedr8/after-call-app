@@ -159,9 +159,14 @@ else
   echo "    الجديدة: $NEW"
   # توقيع النسختين: اختلافه يمنع الترقية فوق بعضها
   for A in "$OLD" "$NEW"; do
-    SIG=$(keytool -printcert -jarfile "$A" 2>/dev/null | grep -m1 "SHA256:" | tr -d ' ')
-    VC=$(aapt dump badging "$A" 2>/dev/null | grep -m1 -o "versionCode='[0-9]*'")
-    echo "    $A -> ${SIG:-توقيع غير معروف} ${VC:-}"
+    AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)
+    SIG=""
+    [ -n "$AS" ] && SIG=$("$AS" verify --print-certs "$A" 2>/dev/null | grep -m1 -i "SHA-256 digest" | sed 's/.*: //')
+    [ -z "$SIG" ] && SIG=$(keytool -printcert -jarfile "$A" 2>/dev/null | grep -m1 "SHA256:" | tr -d ' ')
+    AP=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -1)
+    ID=""
+    [ -n "$AP" ] && ID=$("$AP" dump packagename "$A" 2>/dev/null | tr -d '\r\n')
+    echo "    $A -> حزمة=${ID:-؟} توقيع=${SIG:-؟}"
   done
   adb uninstall $PKG >/dev/null 2>&1 || true
   OUT=$(adb install -r -g "$OLD" 2>&1)
