@@ -127,8 +127,16 @@ if [ -z "$OLD" ]; then
 else
   echo "    القديمة: $OLD"
   echo "    الجديدة: $NEW"
+  # توقيع النسختين: اختلافه يمنع الترقية فوق بعضها
+  for A in "$OLD" "$NEW"; do
+    SIG=$(unzip -p "$A" META-INF/*.RSA 2>/dev/null | openssl pkcs7 -inform DER -print_certs 2>/dev/null \
+          | openssl x509 -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2)
+    echo "    توقيع $A: ${SIG:-غير معروف}"
+  done
   adb uninstall $PKG >/dev/null 2>&1 || true
-  if ! adb install -r -g "$OLD" 2>&1 | tail -1; then
+  OUT=$(adb install -r -g "$OLD" 2>&1)
+  echo "    تثبيت القديمة: $(echo "$OUT" | tr '\n' ' ' | head -c 200)"
+  if ! echo "$OUT" | grep -qa "Success"; then
     echo "::error::ما انثبتت النسخة القديمة"
     FAIL=1
   else
@@ -136,8 +144,12 @@ else
     sleep 6
     seed_data
     adb logcat -c >/dev/null 2>&1
-    # الترقية فوق القديمة بلا إلغاء تثبيت، كما يحصل على كوكل بلاي
-    if ! adb install -r -g "$NEW" 2>&1 | tail -1; then
+    # الترقية فوق القديمة بلا إلغاء تثبيت، كما يحصل على كوكل بلاي.
+    # ملاحظة: حالة خروج الأنبوب تأتي من آخر أمر فيه، فنلتقط المخرجات
+    # ونفحصها بأنفسنا بدل الاعتماد على حالة الخروج.
+    OUT=$(adb install -r -g "$NEW" 2>&1)
+    echo "    تثبيت الجديدة فوقها: $(echo "$OUT" | tr '\n' ' ' | head -c 300)"
+    if ! echo "$OUT" | grep -qa "Success"; then
       echo "::error::فشلت الترقية فوق النسخة القديمة"
       FAIL=1
     else
