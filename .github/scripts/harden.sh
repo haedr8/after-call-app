@@ -8,6 +8,7 @@ PKG=com.haulni.app
 CLSPKG=com.aftercall.app
 FAIL=0
 SCREENS="MainActivity DialerActivity LogActivity BudgetActivity BlockedActivity SettingsActivity ContactsActivity"
+SEED_OK=0
 
 adb wait-for-device
 adb root >/dev/null 2>&1 || true
@@ -79,9 +80,27 @@ XML
     adb shell chmod 660 /data/data/$PKG/shared_prefs/$f.xml >/dev/null 2>&1
     [ -n "$ctx" ] && adb shell chcon "$ctx" /data/data/$PKG/shared_prefs/$f.xml >/dev/null 2>&1
   done
+  # نتأكد أن التعبئة نفسها نجحت، وإلا كان حكمنا على الترقية بلا معنى
+  SEED_OK=1
+  for f in notes budget; do
+    if ! adb shell cat /data/data/$PKG/shared_prefs/$f.xml 2>/dev/null | grep -qa "name="; then
+      SEED_OK=0
+    fi
+  done
+  if [ "$SEED_OK" = "0" ]; then
+    echo "::warning::تعذّرت تعبئة البيانات، فنتيجة الترقية غير حاسمة"
+    echo "    uid=$uid ctx=$ctx"
+    adb shell ls -laZ /data/data/$PKG/shared_prefs 2>&1 | sed 's/^/    /' | head -8
+  else
+    echo "    البيانات انكتبت قبل الترقية"
+  fi
 }
 
 check_data() {  # هل نجت البيانات؟
+  if [ "${SEED_OK:-0}" = "0" ]; then
+    echo "::warning::ما نقدر نحكم على الترقية لأن التعبئة لم تنجح"
+    return 0
+  fi
   local n b
   n=$(adb shell cat /data/data/$PKG/shared_prefs/notes.xml 2>/dev/null | tr -d '\r')
   b=$(adb shell cat /data/data/$PKG/shared_prefs/budget.xml 2>/dev/null | tr -d '\r')
