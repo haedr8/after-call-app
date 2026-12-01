@@ -54,8 +54,20 @@ seed_data() {  # بيانات المستخدم التي يجب ألا تضيع �
   adb shell am force-stop $PKG >/dev/null 2>&1
   sleep 2
   local uid ctx
+  # رقم مستخدم التطبيق: نأخذه من مجلده نفسه، ونتحقق أنه رقم فعلاً.
+  # لو تُرك فارغاً صار chown بلا أثر وبقيت الملفات لـ root، فلا
+  # يقرؤها التطبيق ويزيلها النظام عند الترقية — وهو ما حصل.
   uid=$(adb shell stat -c %u /data/data/$PKG 2>/dev/null | tr -d '\r\n')
+  case "$uid" in ''|*[!0-9]*)
+    uid=$(adb shell dumpsys package $PKG 2>/dev/null | grep -m1 -o 'userId=[0-9]*' | cut -d= -f2 | tr -d '\r\n') ;;
+  esac
+  case "$uid" in ''|*[!0-9]*)
+    echo "::warning::ما عرفت رقم مستخدم التطبيق؛ التعبئة غير ممكنة"
+    SEED_OK=0
+    return 0 ;;
+  esac
   ctx=$(adb shell stat -c %C /data/data/$PKG/shared_prefs 2>/dev/null | tr -d '\r\n')
+  echo "    رقم مستخدم التطبيق: $uid"
   cat > /tmp/notes.xml <<'XML'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
@@ -80,11 +92,18 @@ XML
     adb shell chmod 660 /data/data/$PKG/shared_prefs/$f.xml >/dev/null 2>&1
     [ -n "$ctx" ] && adb shell chcon "$ctx" /data/data/$PKG/shared_prefs/$f.xml >/dev/null 2>&1
   done
-  # نتأكد أن التعبئة نفسها نجحت، وإلا كان حكمنا على الترقية بلا معنى
+  # نتأكد من المحتوى ومن الملكية معاً: ملف بمحتوى صحيح لكن يملكه
+  # root ليس بيانات مستخدم، والتطبيق لا يراه أصلاً.
   SEED_OK=1
   for f in notes budget; do
     if ! adb shell cat /data/data/$PKG/shared_prefs/$f.xml 2>/dev/null | grep -qa "name="; then
       SEED_OK=0
+      echo "::warning::$f.xml ما انكتب"
+    fi
+    OWN=$(adb shell stat -c %u /data/data/$PKG/shared_prefs/$f.xml 2>/dev/null | tr -d '\r\n')
+    if [ "$OWN" != "$uid" ]; then
+      SEED_OK=0
+      echo "::warning::$f.xml يملكه $OWN لا $uid، فالتطبيق لا يقرأه"
     fi
   done
   if [ "$SEED_OK" = "0" ]; then
