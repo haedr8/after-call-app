@@ -51,17 +51,21 @@ class DigitOcr(ctx: Context) {
         val n = net ?: return emptyList()
         return try {
             val b = scaled(src, maxW)
-            val g = grayOf(b)
+            val px = pixelsOf(b)
             val w = b.width
             val h = b.height
             val tally = LinkedHashMap<String, Int>()
-            for (inv in listOf(false, true)) {
-                val s2 = if (inv) IntArray(g.size) { 255 - g[it] } else g
-                for (div in DIVS) {
-                    val lines = DigitCore.read(s2, w, h, n, (w / div) or 1)
-                    if (lines.isEmpty()) continue
-                    for (num in PhoneScan.findAll(ctx, lines.joinToString("\n")).toSet()) {
-                        tally[num] = (tally[num] ?: 0) + 1
+            // طريقتان لرؤية الصورة: الإضاءة المعتادة، والإسقاط على أكبر
+            // تباين لوني الذي يكشف ما تخفيه الإضاءة (أحمر على أخضر مثلاً)
+            for (g in listOf(Gray.luma(px), Gray.principal(px))) {
+                for (inv in listOf(false, true)) {
+                    val s2 = if (inv) IntArray(g.size) { 255 - g[it] } else g
+                    for (div in DIVS) {
+                        val lines = DigitCore.read(s2, w, h, n, (w / div) or 1)
+                        if (lines.isEmpty()) continue
+                        for (num in PhoneScan.findAll(ctx, lines.joinToString("\n")).toSet()) {
+                            tally[num] = (tally[num] ?: 0) + 1
+                        }
                     }
                 }
             }
@@ -80,17 +84,10 @@ class DigitOcr(ctx: Context) {
         )
     }
 
-    private fun grayOf(b: Bitmap): IntArray {
-        val w = b.width
-        val h = b.height
-        val px = IntArray(w * h)
-        b.getPixels(px, 0, w, 0, 0, w, h)
-        val g = IntArray(w * h)
-        for (i in px.indices) {
-            val p = px[i]
-            g[i] = (77 * ((p shr 16) and 255) + 150 * ((p shr 8) and 255) + 29 * (p and 255)) shr 8
-        }
-        return g
+    private fun pixelsOf(b: Bitmap): IntArray {
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return px
     }
 
     fun read(src: Bitmap, maxW: Int = 1280, invert: Boolean? = null): List<String> {
@@ -102,13 +99,8 @@ class DigitOcr(ctx: Context) {
             }
             val w = b.width
             val h = b.height
-            val px = IntArray(w * h)
-            b.getPixels(px, 0, w, 0, 0, w, h)
-            val g = IntArray(w * h)
-            for (i in px.indices) {
-                val p = px[i]
-                g[i] = (77 * ((p shr 16) and 255) + 150 * ((p shr 8) and 255) + 29 * (p and 255)) shr 8
-            }
+            val px = pixelsOf(b)
+            val g = Gray.luma(px)
             val out = LinkedHashSet<String>()
             if (invert != null) {
                 val src = if (invert) IntArray(g.size) { 255 - g[it] } else g
@@ -125,6 +117,18 @@ class DigitOcr(ctx: Context) {
                     out.addAll(DigitCore.read(src, w, h, n, (w / div) or 1))
                     // نتوقف أول ما يظهر رقم صحيح فعلاً، لا مجرد سلسلة أرقام
                     if (PhoneScan.findAll(null, out.joinToString("\n")).isNotEmpty()) break@outer
+                }
+            }
+            // لم تُجدِ الإضاءة: قد يكون اللونان متقاربي الإضاءة ومختلفين
+            // تماماً (أحمر على أخضر). نعيد المحاولة باتجاه أكبر تباين لوني.
+            if (PhoneScan.findAll(null, out.joinToString("\n")).isEmpty()) {
+                val p2 = Gray.principal(px)
+                second@ for (inv in listOf(false, true)) {
+                    val src = if (inv) IntArray(p2.size) { 255 - p2[it] } else p2
+                    for (div in DIVS) {
+                        out.addAll(DigitCore.read(src, w, h, n, (w / div) or 1))
+                        if (PhoneScan.findAll(null, out.joinToString("\n")).isNotEmpty()) break@second
+                    }
                 }
             }
             out.toList()

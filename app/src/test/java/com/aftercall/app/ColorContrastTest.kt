@@ -130,5 +130,15 @@ class ColorContrastTest {
         println("COLORMATRIX WRONG إضاءة $wrongL  تباين لوني $wrongP")
         invented.forEach { println("COLORMATRIX INVENTED $it") }
         assertTrue("ما تولّدت أي حالة", total > 0)
+        // قياسنا: الإضاءة وحدها ٥٨/٨٠، ومع التباين اللوني ٨٠/٨٠.
+        // نثبّت المكسب حتى لا يرجع العمى من حيث لا ندري.
+        assertTrue(
+            "التباين اللوني تراجع: $hp من $total (كان ٨٠/٨٠)",
+            hp >= total - 2
+        )
+        assertTrue(
+            "التباين اللوني صار أسوأ من الإضاءة: $hp مقابل $hl",
+            hp >= hl
+        )
     }
 }
