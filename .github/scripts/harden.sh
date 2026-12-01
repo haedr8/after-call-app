@@ -94,6 +94,8 @@ XML
   else
     echo "    البيانات انكتبت قبل الترقية"
   fi
+  echo "    uid الآن: $(adb shell dumpsys package $PKG 2>/dev/null | grep -m1 userId | tr -d '\r')"
+  adb shell ls -la /data/data/$PKG/shared_prefs 2>&1 | sed 's/^/      /' | head -8
 }
 
 check_data() {  # هل نجت البيانات؟
@@ -129,9 +131,9 @@ else
   echo "    الجديدة: $NEW"
   # توقيع النسختين: اختلافه يمنع الترقية فوق بعضها
   for A in "$OLD" "$NEW"; do
-    SIG=$(unzip -p "$A" META-INF/*.RSA 2>/dev/null | openssl pkcs7 -inform DER -print_certs 2>/dev/null \
-          | openssl x509 -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2)
-    echo "    توقيع $A: ${SIG:-غير معروف}"
+    SIG=$(keytool -printcert -jarfile "$A" 2>/dev/null | grep -m1 "SHA256:" | tr -d ' ')
+    VC=$(aapt dump badging "$A" 2>/dev/null | grep -m1 -o "versionCode='[0-9]*'")
+    echo "    $A -> ${SIG:-توقيع غير معروف} ${VC:-}"
   done
   adb uninstall $PKG >/dev/null 2>&1 || true
   OUT=$(adb install -r -g "$OLD" 2>&1)
@@ -161,8 +163,11 @@ else
       else
         echo "    بعد التثبيت وقبل التشغيل: البيانات مفقودة"
         AFTER_INSTALL=0
-        adb shell ls -la /data/data/$PKG/shared_prefs 2>&1 | sed 's/^/      /' | head -8
       fi
+      echo "    uid بعد الترقية: $(adb shell dumpsys package $PKG 2>/dev/null | grep -m1 userId | tr -d '\r')"
+      adb shell dumpsys package $PKG 2>/dev/null | grep -aE "firstInstallTime|lastUpdateTime|versionCode" | sed 's/^/      /' | head -4
+      adb shell ls -la /data/data/$PKG/shared_prefs 2>&1 | sed 's/^/      /' | head -10
+      adb shell ls -la /data/data/$PKG 2>&1 | sed 's/^/      /' | head -10
       adb shell am start -n "$PKG/$CLSPKG.MainActivity" >/dev/null 2>&1
       sleep 8
       adb exec-out screencap -p > shots/40-after-upgrade.png 2>/dev/null || true
