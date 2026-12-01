@@ -12,7 +12,8 @@ SEED_OK=0
 
 adb wait-for-device
 adb root >/dev/null 2>&1 || true
-sleep 3
+sleep 5
+echo "صلاحياتنا على الجهاز: $(adb shell id 2>&1 | tr -d '\r' | head -c 80)"
 adb shell input keyevent 82 >/dev/null 2>&1
 adb shell settings put global anr_show_background 0 >/dev/null 2>&1 || true
 adb shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
@@ -57,12 +58,20 @@ seed_data() {  # بيانات المستخدم التي يجب ألا تضيع �
   # رقم مستخدم التطبيق: نأخذه من مجلده نفسه، ونتحقق أنه رقم فعلاً.
   # لو تُرك فارغاً صار chown بلا أثر وبقيت الملفات لـ root، فلا
   # يقرؤها التطبيق ويزيلها النظام عند الترقية — وهو ما حصل.
-  uid=$(adb shell stat -c %u /data/data/$PKG 2>/dev/null | tr -d '\r\n')
+  # pm list packages -U يعمل بلا صلاحيات خاصة، بخلاف stat على /data/data
+  uid=$(adb shell pm list packages -U 2>/dev/null | tr -d '\r' \
+        | grep -m1 "package:$PKG " | sed 's/.*uid://' | tr -d ' \n')
   case "$uid" in ''|*[!0-9]*)
-    uid=$(adb shell dumpsys package $PKG 2>/dev/null | grep -m1 -o 'userId=[0-9]*' | cut -d= -f2 | tr -d '\r\n') ;;
+    uid=$(adb shell dumpsys package $PKG 2>/dev/null | tr -d '\r' \
+          | grep -m1 -oE '(userId|appId)=[0-9]+' | cut -d= -f2) ;;
+  esac
+  case "$uid" in ''|*[!0-9]*)
+    uid=$(adb shell stat -c %u /data/data/$PKG 2>/dev/null | tr -d '\r\n') ;;
   esac
   case "$uid" in ''|*[!0-9]*)
     echo "::warning::ما عرفت رقم مستخدم التطبيق؛ التعبئة غير ممكنة"
+    echo "    من نحن: $(adb shell id 2>&1 | tr -d '\r' | head -c 80)"
+    echo "    pm: $(adb shell pm list packages -U 2>&1 | tr -d '\r' | grep -m1 "$PKG" | head -c 120)"
     SEED_OK=0
     return 0 ;;
   esac
