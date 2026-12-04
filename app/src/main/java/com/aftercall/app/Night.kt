@@ -89,9 +89,8 @@ object Night {
     }
 
     private fun readLocation(c: Context): Pair<Double, Double>? {
+        // التقريبي يكفي تماماً: الغروب والشروق لا يتغيّران بأمتار
         val ok = c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED ||
-            c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         if (!ok) return null
         return try {

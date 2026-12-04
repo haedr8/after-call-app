@@ -70,6 +70,13 @@ jobs:
           M=$(find app/build/intermediates -path '*merged_manifest*' -path '*elease*' -name AndroidManifest.xml | head -1)
           echo "manifest: $M"
           if [ -n "$M" ] && grep -q "android.permission.INTERNET" "$M"; then echo "INTERNET permission leaked into manifest"; exit 1; fi
+          # الموقع الدقيق أُزيل عمداً: وجوده يفرض إقراراً على كوكل بلاي
+          # قبل ٢٧ كانون الثاني ٢٠٢٧، ومكتبة واحدة تكفي لإرجاعه بصمت.
+          if [ -n "$M" ] && grep -q "ACCESS_FINE_LOCATION" "$M"; then
+            echo "ACCESS_FINE_LOCATION عاد إلى المانيفست؛ هذا يستدعي إقرار كوكل بلاي"
+            grep -n "LOCATION" "$M"
+            exit 1
+          fi
 
       - name: Verify scanner survived R8 shrinking
         run: |

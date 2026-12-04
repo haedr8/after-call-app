@@ -27,7 +27,9 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- الموقع التقريبي فقط، ويُستعمل لحساب الغروب والشروق للوضع
+         الليلي. الموقع الدقيق أُزيل مع زرّي «موقعي» و«احفظ موقعي
+         كعنوان الزبون». -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <queries>

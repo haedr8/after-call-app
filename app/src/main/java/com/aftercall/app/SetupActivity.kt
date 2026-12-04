@@ -54,7 +54,7 @@ class SetupActivity : Activity() {
     }
 
     private val camPerm = arrayOf(Manifest.permission.CAMERA)
-    private val locPerm = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    private val locPerm = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION)
 
     private fun missingNames(): String {
         val m = Grant.missing(this, Phone.perms)
@@ -110,8 +110,8 @@ class SetupActivity : Activity() {
         )
         l.add(
             Item(
-                "loc", "الموقع (لزر «موقعي»)",
-                "اختياري: لإرسال موقعك للزبون بضغطة.", false,
+                "loc", "الموقع التقريبي (للوضع الليلي)",
+                "اختياري: ليعرف التطبيق وقت الغروب والشروق في مدينتك.", false,
                 { permsOk(locPerm) }, { requestPerms(locPerm, 3) }
             )
         )
