@@ -2,6 +2,7 @@ package com.aftercall.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
 import android.os.Bundle
@@ -12,11 +13,14 @@ import android.telecom.Call
 import android.telecom.CallAudioState
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 @Suppress("DEPRECATION")
 class InCallActivity : Activity() {
@@ -28,6 +32,14 @@ class InCallActivity : Activity() {
     private var sig = ""
     private var simAsked = false
     private val bg = 0xFF0F2A30.toInt()
+
+    // لوحة الأرقام داخل شاشة المكالمة
+    private var padOpen = false
+    private val typed = StringBuilder()
+    private var padV: TextView? = null
+    private val queue = ArrayDeque<Char>()
+    private var queueCall: Call? = null
+    private var sending = false
 
     private val listener: () -> Unit = { render() }
     private val tick = object : Runnable {
@@ -157,7 +169,8 @@ class InCallActivity : Activity() {
             false
         }
         val sigNow = p.state.toString() + "|" + m.name + "|" + m.number + "|" +
-            CallManager.others().joinToString(",") { it.state.toString() } + "|" + currentRoute() + "|" + muted0
+            CallManager.others().joinToString(",") { it.state.toString() } + "|" + currentRoute() + "|" + muted0 +
+            "|" + padOpen
         if (sigNow == sig && stateV != null) {
             stateV?.text = stateText(p)
             return
@@ -181,7 +194,7 @@ class InCallActivity : Activity() {
         val nameV = big(title, 30f, 0xFFFFFFFF.toInt(), true)
         nameV.setPadding(0, dp(24), 0, dp(4))
         root.addView(nameV)
-        if (m.name.isNotBlank() && m.number.isNotBlank()) {
+        if (m.name.isNotBlank() && m.number.isNotBlank() && !padOpen) {
             val n = big(Store.prettyLtr(m.number), 16f, 0xFFB7D3D6.toInt())
             n.textDirection = View.TEXT_DIRECTION_LTR
             root.addView(n)
@@ -214,6 +227,9 @@ class InCallActivity : Activity() {
             }
             val speaker = route == CallAudioState.ROUTE_SPEAKER
             proximity(p.state == Call.STATE_ACTIVE && route == CallAudioState.ROUTE_EARPIECE)
+            if (padOpen) root.addView(pad(p), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
             val r1 = LinearLayout(this)
             r1.orientation = LinearLayout.HORIZONTAL
             r1.addView(circle(if (muted) "🔇\nمكتوم" else "🎤\nكتم", ctl, muted) {
@@ -237,14 +253,14 @@ class InCallActivity : Activity() {
                 if (android.os.Build.VERSION.SDK_INT >= 34 && CallManager.endpoints.isNotEmpty()) endpointPicker()
                 else audioPicker(mask, route)
             }, lp())
-            r1.addView(circle("⌨️\nأرقام", ctl) { dtmf(p) }, lp())
+            r1.addView(circle("⌨️\nأرقام", ctl) { openPad() }, lp())
             val canHold = p.state == Call.STATE_ACTIVE || p.state == Call.STATE_HOLDING
             r1.addView(
                 circle(if (!canHold) "⏸\nانتظار" else if (p.state == Call.STATE_HOLDING) "▶️\nاستئناف" else "⏸\nانتظار", ctl) {
                     if (p.state == Call.STATE_HOLDING) p.unhold() else if (canHold) p.hold()
                 }, lp()
             )
-            root.addView(r1)
+            if (!padOpen) root.addView(r1)
         } else {
             proximity(false)
         }
@@ -263,7 +279,25 @@ class InCallActivity : Activity() {
         )
         q.topMargin = dp(12)
         root.addView(r2, q)
-        setContentView(root)
+        if (active && padOpen) {
+            val hide = big("إخفاء اللوحة", 15f, 0xFFB7D3D6.toInt(), true)
+            hide.setPadding(0, dp(12), 0, dp(4))
+            hide.setOnClickListener { closePad() }
+            root.addView(hide)
+        }
+        if (!active) padOpen = false
+        if (active && padOpen) {
+            // الشاشات القصيرة: إذا اللوحة ما وسعت، تنزل بالسحب بدل ما يختفي زر الإنهاء
+            val sc = android.widget.ScrollView(this)
+            sc.isFillViewport = true
+            sc.setBackgroundColor(bg)
+            sc.addView(root, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            setContentView(sc)
+        } else {
+            setContentView(root)
+        }
         if (p.state == Call.STATE_SELECT_PHONE_ACCOUNT) chooseSim(p) else simAsked = false
     }
 
@@ -401,23 +435,279 @@ class InCallActivity : Activity() {
         }
     }
 
-    private fun dtmf(c: Call) {
-        val keys = "123456789*0#".toCharArray().map { it.toString() }.toTypedArray()
-        T.dialog(this)
-            .setTitle("إرسال أرقام")
-            .setItems(keys) { _, i ->
-                try {
-                    c.playDtmfTone(keys[i][0])
-                    h.postDelayed({ try { c.stopDtmfTone() } catch (e: Exception) {} }, 150)
-                } catch (e: Exception) {
+    private fun openPad() {
+        padOpen = true
+        sig = ""
+        render()
+    }
+
+    private fun closePad() {
+        padOpen = false
+        sig = ""
+        render()
+    }
+
+    // ارتفاع زر الرقم حسب طول الشاشة، حتى تبين اللوحة كاملة بدون تنزيل
+    private fun keyH(): Int {
+        val hDp = resources.displayMetrics.heightPixels / resources.displayMetrics.density
+        return dp(((hDp - 560f) / 4.4f).toInt().coerceIn(42, 72))
+    }
+
+    private fun pad(c: Call): LinearLayout {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        val keyBg = 0xFF1F4A52.toInt()
+
+        // 1) شريط الأرقام المكتوبة + زر مسح
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        bar.background = T.shape(this, 0x55000000, 18)
+        bar.setPadding(dp(16), dp(6), dp(8), dp(6))
+        val shown = TextView(this)
+        shown.setTextColor(0xFFF2B53F.toInt())
+        shown.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+        shown.typeface = Typeface.DEFAULT_BOLD
+        shown.textDirection = View.TEXT_DIRECTION_LTR
+        shown.isSingleLine = true
+        shown.ellipsize = android.text.TextUtils.TruncateAt.START
+        shown.letterSpacing = 0.12f
+        shown.text = typed.toString()
+        shown.hint = "الأرقام اللي تكتبها تبين هنا"
+        shown.setHintTextColor(0x88B7D3D6.toInt())
+        shown.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (typed.isEmpty()) 14f else 26f)
+        padV = shown
+        bar.addView(shown, LinearLayout.LayoutParams(0, dp(48), 1f).also { it.gravity = Gravity.CENTER_VERTICAL })
+        shown.gravity = Gravity.CENTER_VERTICAL
+        val del = TextView(this)
+        del.text = "⌫"
+        del.setTextColor(0xFFE4F2F2.toInt())
+        del.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        del.gravity = Gravity.CENTER
+        del.contentDescription = "مسح"
+        del.setOnClickListener {
+            if (typed.isNotEmpty()) typed.setLength(typed.length - 1)
+            showTyped()
+        }
+        del.setOnLongClickListener {
+            typed.setLength(0)
+            showTyped()
+            true
+        }
+        bar.addView(del, LinearLayout.LayoutParams(dp(52), dp(48)))
+        box.addView(bar)
+
+        // 2) لصق وإرسال + إضافة تسلسل
+        val acts = LinearLayout(this)
+        acts.orientation = LinearLayout.HORIZONTAL
+        val paste = chip("📋 لصق وإرسال", 0xFFF2B53F.toInt(), 0xFF12303A.toInt()) { pasteSend(c) }
+        val add = chip("＋ حفظ تسلسل", keyBg, 0xFFFFFFFF.toInt()) { addSeq() }
+        val ap = LinearLayout.LayoutParams(0, dp(44), 1f)
+        ap.setMargins(dp(4), dp(10), dp(4), 0)
+        acts.addView(paste, ap)
+        acts.addView(add, LinearLayout.LayoutParams(ap))
+        box.addView(acts)
+
+        // 3) التسلسلات المحفوظة: ضغطة ترسل، ضغطة طويلة تحذف
+        val saved = DtmfSeq.load(this)
+        if (saved.isNotEmpty()) {
+            val sc = HorizontalScrollView(this)
+            sc.isHorizontalScrollBarEnabled = false
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            for (sv in saved) {
+                val t = chip(sv.name + ": " + DtmfSeq.pretty(sv.seq), 0x00000000, 0xFFFFFFFF.toInt()) {
+                    send(c, sv.seq)
                 }
-                dtmf(c)
+                t.background = T.shape(this, 0x00000000, 22, 0x88E4F2F2.toInt())
+                t.setPadding(dp(14), 0, dp(14), 0)
+                t.setOnLongClickListener {
+                    T.dialog(this)
+                        .setMessage("تحذف «" + sv.name + "»؟")
+                        .setPositiveButton("حذف") { _, _ ->
+                            DtmfSeq.save(this, DtmfSeq.load(this).filter { it != sv })
+                            sig = ""
+                            render()
+                        }
+                        .setNegativeButton("لا", null)
+                        .show()
+                    true
+                }
+                val rp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38))
+                rp.setMargins(dp(4), 0, dp(4), 0)
+                row.addView(t, rp)
             }
-            .setNegativeButton("إغلاق", null)
+            sc.addView(row)
+            val sp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            sp.topMargin = dp(8)
+            box.addView(sc, sp)
+        }
+
+        // 4) شبكة الأرقام بنفس ترتيب الهاتف الأصلي، من اليسار لليمين دائماً
+        val keys = listOf(
+            "1" to " ", "2" to "ABC", "3" to "DEF",
+            "4" to "GHI", "5" to "JKL", "6" to "MNO",
+            "7" to "PQRS", "8" to "TUV", "9" to "WXYZ",
+            "*" to " ", "0" to "+", "#" to " "
+        )
+        val kh = keyH()
+        for (r in 0 until 4) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            for (col in 0 until 3) {
+                val (d, l) = keys[r * 3 + col]
+                val k = TextView(this)
+                val txt = android.text.SpannableString(d + "\n" + l)
+                txt.setSpan(android.text.style.RelativeSizeSpan(0.36f), d.length + 1, txt.length, 0)
+                txt.setSpan(android.text.style.ForegroundColorSpan(0x99E4F2F2.toInt()), d.length + 1, txt.length, 0)
+                k.text = txt
+                k.setTextColor(0xFFFFFFFF.toInt())
+                k.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (kh < dp(52)) 22f else 28f)
+                k.gravity = Gravity.CENTER
+                k.setLineSpacing(0f, 0.9f)
+                k.background = T.ripple(this, keyBg, 24)
+                k.contentDescription = d
+                k.setOnClickListener { v ->
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    typed.append(d)
+                    showTyped()
+                    send(c, d)
+                }
+                val kp = LinearLayout.LayoutParams(0, kh, 1f)
+                kp.setMargins(dp(5), dp(5), dp(5), dp(5))
+                row.addView(k, kp)
+            }
+            val rp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            if (r == 0) rp.topMargin = dp(8)
+            box.addView(row, rp)
+        }
+        return box
+    }
+
+    private fun chip(label: String, fill: Int, ink: Int, f: () -> Unit): TextView {
+        val t = TextView(this)
+        t.text = label
+        t.setTextColor(ink)
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.gravity = Gravity.CENTER
+        t.isSingleLine = true
+        t.background = T.ripple(this, fill, 22)
+        t.setOnClickListener { f() }
+        return t
+    }
+
+    private fun showTyped() {
+        val v = padV ?: return
+        v.text = typed.toString()
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (typed.isEmpty()) 14f else 26f)
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    // الأرقام تنرسل وحدة وحدة بالطابور، حتى ما تتداخل نغمتين
+    private fun send(c: Call, seq: String) {
+        if (c.state != Call.STATE_ACTIVE) {
+            toast("الأرقام تنرسل بس والمكالمة مفتوحة")
+            return
+        }
+        if (queueCall != null && queueCall != c) queue.clear()
+        queueCall = c
+        for (ch in seq) queue.addLast(ch)
+        if (!sending) {
+            sending = true
+            h.post(nextTone)
+        }
+    }
+
+    private val nextTone: Runnable = object : Runnable {
+        override fun run() {
+            val c = queueCall
+            val ch = queue.removeFirstOrNull()
+            if (c == null || ch == null || c.state != Call.STATE_ACTIVE) {
+                queue.clear()
+                sending = false
+                return
+            }
+            if (ch == DtmfSeq.PAUSE) {
+                h.postDelayed(this, DtmfSeq.PAUSE_MS)
+                return
+            }
+            try {
+                c.playDtmfTone(ch)
+            } catch (e: Exception) {
+            }
+            h.postDelayed({
+                try { c.stopDtmfTone() } catch (e: Exception) {}
+                h.postDelayed(this, 120)
+            }, 180)
+        }
+    }
+
+    private fun pasteSend(c: Call) {
+        val text = try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString() ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+        val digits = DtmfSeq.clean(text, false)
+        if (digits.isEmpty()) {
+            toast("ماكو أرقام بالحافظة. انسخ الرقم أول")
+            return
+        }
+        typed.append(digits)
+        showTyped()
+        send(c, digits)
+    }
+
+    private fun addSeq() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        val pd = dp(20)
+        box.setPadding(pd, dp(8), pd, 0)
+        val name = T.edit(this)
+        name.hint = "الاسم، مثلاً: طلبات"
+        name.isSingleLine = true
+        val seq = T.edit(this)
+        seq.hint = "الأرقام، مثلاً: 1,3"
+        seq.isSingleLine = true
+        seq.inputType = android.text.InputType.TYPE_CLASS_PHONE
+        seq.textDirection = View.TEXT_DIRECTION_LTR
+        val note = TextView(this)
+        note.text = "الفاصلة , تعني انتظار ثانيتين قبل الرقم الجاي"
+        note.setTextColor(T.MUTED)
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        note.setPadding(0, dp(6), 0, 0)
+        box.addView(name)
+        box.addView(seq, T.gap(this, 10))
+        box.addView(note)
+        if (typed.isNotEmpty()) seq.setText(DtmfSeq.clean(typed.toString(), true))
+        T.dialog(this)
+            .setTitle("حفظ تسلسل")
+            .setView(box)
+            .setPositiveButton("حفظ") { _, _ ->
+                val n = name.text.toString().trim()
+                val s = DtmfSeq.clean(seq.text.toString(), true)
+                if (n.isEmpty() || s.isEmpty()) {
+                    toast("اكتب اسم وأرقام")
+                } else {
+                    val l = DtmfSeq.load(this).filter { it.name != n } + DtmfSeq.Saved(n, s)
+                    DtmfSeq.save(this, l)
+                    sig = ""
+                    render()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
             .show()
     }
 
     override fun onDestroy() {
+        queue.clear()
+        h.removeCallbacks(nextTone)
+        try { queueCall?.stopDtmfTone() } catch (e: Exception) {}
         releaseWake()
         super.onDestroy()
     }
