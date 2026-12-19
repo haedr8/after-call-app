@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "com.aftercall.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.haulni.app"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = System.getenv("VERSION_NAME") ?: "1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
