@@ -381,6 +381,7 @@ class BudgetActivity : Activity() {
     private fun askNewCycle(rem: Long) {
         val et = input("الراتب الجديد", true, Budget.salary(this).toString())
         val cb = CheckBox(this)
+        T.choice(cb)
         cb.text = (if (rem >= 0) "أضف المتبقي لراتب الدورة الجديدة (" else "اخصم العجز من الدورة الجديدة (") +
             Budget.fmt(Math.abs(rem)) + ")"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -450,10 +451,12 @@ class BudgetActivity : Activity() {
         val rg = android.widget.RadioGroup(this)
         rg.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val r1 = android.widget.RadioButton(this)
+        T.choice(r1)
         r1.text = "اقترضت: هو يطلبني"
         val id1 = View.generateViewId()
         r1.id = id1
         val r2 = android.widget.RadioButton(this)
+        T.choice(r2)
         r2.text = "أقرضت: آني أطلبه"
         r2.id = View.generateViewId()
         rg.addView(r1)
@@ -463,6 +466,7 @@ class BudgetActivity : Activity() {
         val amt = input("المبلغ", true)
         val note = input("ملاحظة (اختياري)", false)
         val cb = CheckBox(this)
+        T.choice(cb)
         cb.text = "سجّل المبلغ بميزانيتي (يُضاف لرصيدي إذا اقترضت، ويُخصم إذا أقرضت)"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
         cb.isChecked = true
@@ -515,6 +519,7 @@ class BudgetActivity : Activity() {
     private fun askPayment(d: Debt, full: Boolean) {
         val amt = input("المبلغ", true, if (full) d.left.toString() else "")
         val cb = CheckBox(this)
+        T.choice(cb)
         cb.text = if (d.owe) "سجّلها بمصاريفي (تُخصم من رصيدي)" else "سجّلها بميزانيتي (تُضاف لرصيدي)"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
         cb.isChecked = true

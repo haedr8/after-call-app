@@ -81,6 +81,12 @@ object T {
         return e
     }
 
+    // خيارات النوافذ: بدون هذا يبقى نصها أسود على خلفية داكنة
+    fun choice(b: android.widget.CompoundButton) {
+        b.setTextColor(INK)
+        b.buttonTintList = ColorStateList.valueOf(TEAL)
+    }
+
     fun dialog(c: Context): AlertDialog.Builder = AlertDialog.Builder(
         c,
         if (dark) android.R.style.Theme_Material_Dialog_Alert
