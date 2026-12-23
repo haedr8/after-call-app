@@ -182,8 +182,8 @@ class BudgetActivity : Activity() {
         val owedTotal = active.filter { !it.owe }.sumOf { it.left }
         val dc = T.card(this)
         dc.addView(T.label(this, "💳 الديون", 16f, T.INK, true))
-        dc.addView(T.label(this, "عليك (مداين): " + Budget.fmt(oweTotal), 14f, if (oweTotal > 0) red else T.INK, true), T.gap(this, 6))
-        dc.addView(T.label(this, "لك عند الناس: " + Budget.fmt(owedTotal), 14f, if (owedTotal > 0) T.OK else T.INK, true), T.gap(this, 2))
+        dc.addView(T.label(this, "عليك (الناس تطلبك): " + Budget.fmt(oweTotal), 14f, if (oweTotal > 0) red else T.INK, true), T.gap(this, 6))
+        dc.addView(T.label(this, "لك (تطلب الناس): " + Budget.fmt(owedTotal), 14f, if (owedTotal > 0) T.OK else T.INK, true), T.gap(this, 2))
         for (d in active.sortedByDescending { it.t }) {
             val r = T.card(this)
             r.addView(
@@ -450,11 +450,11 @@ class BudgetActivity : Activity() {
         val rg = android.widget.RadioGroup(this)
         rg.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val r1 = android.widget.RadioButton(this)
-        r1.text = "اقترضت من شخص (أنا مداين)"
+        r1.text = "اقترضت: هو يطلبني"
         val id1 = View.generateViewId()
         r1.id = id1
         val r2 = android.widget.RadioButton(this)
-        r2.text = "أقرضت شخص (مداينه)"
+        r2.text = "أقرضت: آني أطلبه"
         r2.id = View.generateViewId()
         rg.addView(r1)
         rg.addView(r2)
@@ -475,7 +475,7 @@ class BudgetActivity : Activity() {
                 if (v <= 0 || name.isEmpty()) {
                     Toast.makeText(this, "اكتب الاسم والمبلغ", Toast.LENGTH_SHORT).show()
                 } else {
-                    val owe = rg.checkedRadioButtonId == 1001
+                    val owe = rg.checkedRadioButtonId == id1
                     val now = System.currentTimeMillis()
                     Budget.addDebt(this, Debt(now, name, v, 0L, owe, note.text.toString().trim(), now))
                     if (cb.isChecked) {

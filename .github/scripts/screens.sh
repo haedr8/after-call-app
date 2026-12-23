@@ -345,6 +345,38 @@ XML
   *) echo "::warning::تعذّر جعل التطبيق هاتفاً افتراضياً؛ تخطّي اختبار المكالمة" ;;
 esac
 
+# ============ الديون ============
+# كان كل دين ينحسب «أقرضت» مهما اختار المستخدم. نسجّل النوعين ونقرأ المحفوظ.
+echo "===== DEBTS ====="
+add_debt () { # اسم  مبلغ  [نص الخيار]
+  adb shell am force-stop $PKG >/dev/null 2>&1; sleep 1
+  adb shell am start -n "$PKG/$CLSPKG.BudgetActivity" >/dev/null 2>&1; sleep 4
+  adb shell input keyevent 4; sleep 1   # نافذة الراتب
+  adb shell am start -n "$PKG/$CLSPKG.BudgetActivity" >/dev/null 2>&1; sleep 2
+  for _ in 1 2 3 4 5; do
+    if tap_contains "دين جديد"; then break; fi
+    adb shell input swipe 540 1700 540 900 300; sleep 1
+  done
+  [ -n "${3:-}" ] && tap_text "$3"
+  tap_text "اسم الشخص"; adb shell input text "$1"; sleep 1
+  tap_text "المبلغ"; adb shell input text "$2"; sleep 1
+  adb exec-out screencap -p > "shots/35-debt-$1.png"
+  tap_text "حفظ"; sleep 2
+}
+add_debt Ali 5000
+add_debt Omar 7000 "أقرضت: آني أطلبه"
+DEBTS=$(adb shell cat /data/data/$PKG/shared_prefs/budget.xml 2>/dev/null | sed 's/&quot;/"/g' | grep 'name="debts"')
+echo "    $DEBTS"
+if echo "$DEBTS" | python3 -c '
+import sys,re,json
+l=json.loads(re.search(r"(\[.*\])",sys.stdin.read()).group(1)); print("   ",l)
+def pick(n): return next(d for d in l if n in d.values())
+def owe(d): return next(v for k,v in d.items() if isinstance(v,bool))
+assert owe(pick("Ali")) is True and owe(pick("Omar")) is False'; then
+  echo "    نجح: اقترضت = عليك، أقرضت = لك"
+else echo "::error::نوع الدين ينحفظ غلط"; FAIL=1; fi
+adb exec-out screencap -p > shots/36-debts.png
+
 # ============ شريحتين ============
 # المحاكي بيه شريحة وحدة، فنسجّل حساب شريحة ثانية عند النظام نفسه ونفحص
 # الواجهات بالطريق الحقيقي. قبلها نتأكد أن صاحب الشريحة الوحدة ما تغيّر عليه شي.
