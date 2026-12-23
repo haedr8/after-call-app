@@ -364,7 +364,7 @@ add_debt () { # اسم  مبلغ  [نص الخيار]
   tap_text "حفظ"; sleep 2
 }
 add_debt Ali 5000
-add_debt Omar 7000 "أقرضت: آني أطلبه"
+add_debt Omar 7000 "داينت شخص (أعطيته فلوس)"
 DEBTS=$(adb shell cat /data/data/$PKG/shared_prefs/budget.xml 2>/dev/null | sed 's/&quot;/"/g' | grep 'name="debts"')
 echo "    $DEBTS"
 if echo "$DEBTS" | python3 -c '
@@ -373,7 +373,7 @@ l=json.loads(re.search(r"(\[.*\])",sys.stdin.read()).group(1)); print("   ",l)
 def pick(n): return next(d for d in l if n in d.values())
 def owe(d): return next(v for k,v in d.items() if isinstance(v,bool))
 assert owe(pick("Ali")) is True and owe(pick("Omar")) is False'; then
-  echo "    نجح: اقترضت = عليك، أقرضت = لك"
+  echo "    نجح: نوعي الدين ينحفظون صح"
 else echo "::error::نوع الدين ينحفظ غلط"; FAIL=1; fi
 adb exec-out screencap -p > shots/36-debts.png
 

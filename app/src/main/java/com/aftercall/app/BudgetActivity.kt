@@ -182,19 +182,19 @@ class BudgetActivity : Activity() {
         val owedTotal = active.filter { !it.owe }.sumOf { it.left }
         val dc = T.card(this)
         dc.addView(T.label(this, "💳 الديون", 16f, T.INK, true))
-        dc.addView(T.label(this, "عليك (الناس تطلبك): " + Budget.fmt(oweTotal), 14f, if (oweTotal > 0) red else T.INK, true), T.gap(this, 6))
-        dc.addView(T.label(this, "لك (تطلب الناس): " + Budget.fmt(owedTotal), 14f, if (owedTotal > 0) T.OK else T.INK, true), T.gap(this, 2))
+        dc.addView(T.label(this, "أنا مداين للناس: " + Budget.fmt(oweTotal), 14f, if (oweTotal > 0) red else T.INK, true), T.gap(this, 6))
+        dc.addView(T.label(this, "داينت الناس: " + Budget.fmt(owedTotal), 14f, if (owedTotal > 0) T.OK else T.INK, true), T.gap(this, 2))
         for (d in active.sortedByDescending { it.t }) {
             val r = T.card(this)
             r.addView(
                 T.label(
                     this,
-                    (if (d.owe) "🔴 عليّ لـ " + d.who else "🟢 " + d.who + " عليه لي") +
+                    (if (d.owe) "🔴 أنا مداين من " + d.who else "🟢 داينت " + d.who) +
                         "  —  " + Budget.fmt(d.left),
                     15f, if (d.owe) red else T.OK, true
                 )
             )
-            val sub2 = "من أصل " + Budget.fmt(d.total) + (if (d.paid > 0) "  •  سُدد " + Budget.fmt(d.paid) else "") +
+            val sub2 = "المبلغ كله " + Budget.fmt(d.total) + (if (d.paid > 0) "  •  رجع منه " + Budget.fmt(d.paid) else "") +
                 (if (d.note.isNotBlank()) "  •  " + d.note else "")
             r.addView(T.label(this, sub2, 12f, T.MUTED))
             r.setOnClickListener { debtMenu(d) }
@@ -452,12 +452,12 @@ class BudgetActivity : Activity() {
         rg.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val r1 = android.widget.RadioButton(this)
         T.choice(r1)
-        r1.text = "اقترضت: هو يطلبني"
+        r1.text = "أنا مداين من شخص (أخذت منه فلوس)"
         val id1 = View.generateViewId()
         r1.id = id1
         val r2 = android.widget.RadioButton(this)
         T.choice(r2)
-        r2.text = "أقرضت: آني أطلبه"
+        r2.text = "داينت شخص (أعطيته فلوس)"
         r2.id = View.generateViewId()
         rg.addView(r1)
         rg.addView(r2)
@@ -467,7 +467,7 @@ class BudgetActivity : Activity() {
         val note = input("ملاحظة (اختياري)", false)
         val cb = CheckBox(this)
         T.choice(cb)
-        cb.text = "سجّل المبلغ بميزانيتي (يُضاف لرصيدي إذا اقترضت، ويُخصم إذا أقرضت)"
+        cb.text = "احسبها بفلوسي (تزيد إذا أنا مداين، وتنقص إذا داينت)"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
         cb.isChecked = true
         T.dialog(this)
@@ -485,7 +485,7 @@ class BudgetActivity : Activity() {
                     if (cb.isChecked) {
                         Budget.add(
                             this,
-                            Entry(now + 1, now, v, if (owe) "💳 دين من " + name else "💳 سلفة لـ " + name, "", owe)
+                            Entry(now + 1, now, v, if (owe) "💳 مداين من " + name else "💳 داينت " + name, "", owe)
                         )
                     }
                     refresh()
@@ -498,7 +498,7 @@ class BudgetActivity : Activity() {
     private fun debtMenu(d: Debt) {
         T.dialog(this)
             .setTitle(d.who + " — " + Budget.fmt(d.left))
-            .setItems(arrayOf(if (d.owe) "💸 سددت دفعة" else "💵 استلمت دفعة", "✅ تم السداد كاملاً", "🗑 حذف")) { _, w ->
+            .setItems(arrayOf(if (d.owe) "💸 رجّعت له مبلغ" else "💵 رجّع لي مبلغ", "✅ خلص الدين كله", "🗑 حذف")) { _, w ->
                 when (w) {
                     0 -> askPayment(d, false)
                     1 -> askPayment(d, true)
@@ -520,11 +520,11 @@ class BudgetActivity : Activity() {
         val amt = input("المبلغ", true, if (full) d.left.toString() else "")
         val cb = CheckBox(this)
         T.choice(cb)
-        cb.text = if (d.owe) "سجّلها بمصاريفي (تُخصم من رصيدي)" else "سجّلها بميزانيتي (تُضاف لرصيدي)"
+        cb.text = if (d.owe) "احسبها بفلوسي (تنقص)" else "احسبها بفلوسي (تزيد)"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
         cb.isChecked = true
         T.dialog(this)
-            .setTitle(if (d.owe) "سداد لـ " + d.who else "استلام من " + d.who)
+            .setTitle(if (d.owe) "رجّعت فلوس إلى " + d.who else "استلمت فلوس من " + d.who)
             .setView(box(amt, cb))
             .setPositiveButton("حفظ") { _, _ ->
                 val v = Budget.parse(amt.text.toString()).coerceAtMost(d.left)
@@ -536,7 +536,7 @@ class BudgetActivity : Activity() {
                         val now = System.currentTimeMillis()
                         Budget.add(
                             this,
-                            Entry(now, now, v, if (d.owe) "💳 سداد دين لـ " + d.who else "💳 تسديد من " + d.who, "", !d.owe)
+                            Entry(now, now, v, if (d.owe) "💳 رجّعت دين " + d.who else "💳 استلمت دين من " + d.who, "", !d.owe)
                         )
                     }
                     refresh()
