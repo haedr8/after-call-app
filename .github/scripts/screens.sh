@@ -362,7 +362,7 @@ adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1; sleep 4; di
 if ui_has "شريحة"; then echo "::error::جهاز بشريحة وحدة ظهرت له أزرار الشرايح"; FAIL=1; else echo "    نجح: شريحة وحدة = الشكل العادي"; fi
 SIM1=$(adb shell content query --uri content://call_log/calls --projection subscription_id 2>/dev/null | grep -o 'subscription_id=.*' | grep -v NULL | head -1 | cut -d= -f2 | tr -d '\r')
 echo "    معرّف الشريحة الأصلية: $SIM1"
-adb shell telecom register-sim-phone-account $SIMCOMP TESTSIM2 0 Zain 2>&1 | head -2
+adb shell telecom register-sim-phone-account $SIMCOMP TESTSIM2 0 Zain tel:07800000000 2>&1 | grep -aE "Success|Error"
 adb shell telecom set-phone-account-enabled $SIMCOMP TESTSIM2 0 2>&1 | head -2
 NOW=$(adb shell date +%s | tr -d '\r')
 addlog () { adb shell content insert --uri content://call_log/calls --bind number:s:$1 --bind type:i:$2 --bind "date:l:$((NOW-$3))000" --bind duration:i:35 --bind new:i:0 --bind subscription_id:s:"$4" --bind subscription_component_name:s:$SIMCOMP; }
@@ -421,6 +421,8 @@ if adb shell telecom get-default-dialer 2>/dev/null | grep -q "$PKG"; then
   done
 fi
 adb shell telecom unregister-phone-account $SIMCOMP TESTSIM2 0 >/dev/null 2>&1
+adb shell input keyevent 6 >/dev/null 2>&1; adb shell telecom cleanup-stuck-calls >/dev/null 2>&1
+adb shell input keyevent 3; sleep 3
 
 # ============ الوضع الداكن ============
 echo "===== DARK MODE ====="
@@ -513,6 +515,7 @@ fi
 # الساعة والبطارية وأزرار الرجوع: كانت بيضاء على خلفية فاتحة فاختفت،
 # واكتشفها مستخدم. نقيس فرق السطوع بين الأيقونات وخلفية الشريط.
 echo "===== BAR ICONS ====="
+python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow --break-system-packages >/dev/null 2>&1 || pip install --quiet pillow >/dev/null 2>&1
 BAROUT=$(python3 - <<'PYEOF'
 import glob, sys
 try:
