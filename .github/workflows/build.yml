@@ -2,7 +2,7 @@ name: Build Play
 
 on:
   push:
-    branches: [ play-store, play-dialer ]
+    branches: [ play-store, play-dialer, agp9 ]
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +25,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.13
+          gradle-version: 9.9.3
 
       - name: Compute version number
         id: ver
@@ -139,7 +139,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.13
+          gradle-version: 9.9.3
 
       - name: Enable KVM
         run: |
