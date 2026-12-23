@@ -54,7 +54,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+            android:theme="@style/Haulni.Light">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -66,7 +66,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="stateHidden"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+            android:theme="@style/Haulni.Light">
             <intent-filter>
                 <action android:name="android.intent.action.DIAL" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -100,7 +100,7 @@
         <activity
             android:name=".SetupActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+            android:theme="@style/Haulni.Light" />
 
         <activity
             android:name=".ScanActivity"
@@ -112,12 +112,12 @@
             android:name=".ContactsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+            android:theme="@style/Haulni.Light" />
 
         <activity
             android:name=".LogActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+            android:theme="@style/Haulni.Light">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -160,7 +160,7 @@
             android:exported="false"
             android:label="الأرقام المحظورة"
             android:screenOrientation="portrait"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+            android:theme="@style/Haulni.Light" />
 
         <receiver
             android:name=".CallActionReceiver"
@@ -170,12 +170,12 @@
             android:name=".BudgetActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+            android:theme="@style/Haulni.Light" />
 
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+            android:theme="@style/Haulni.Light" />
 
         <activity
             android:name=".CallDialogActivity"

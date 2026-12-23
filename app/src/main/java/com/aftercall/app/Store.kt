@@ -17,9 +17,11 @@ object Ui {
     fun bars(a: android.app.Activity) {
         try {
             val w = a.window
-            w.statusBarColor = T.BG
-            w.navigationBarColor = T.BG
+            // الأشرطة شفافة من الثيم (Haulni.Light/Dark)، ولون الخلفية يبين وراها
+            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(T.BG))
             if (Build.VERSION.SDK_INT >= 30) {
+                // نفس سلوك أندرويد 15 فما فوق على كل النسخ
+                w.setDecorFitsSystemWindows(false)
                 val ctl = w.insetsController
                 val light = if (T.dark) 0 else
                     android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
@@ -29,6 +31,14 @@ object Ui {
                     android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                         android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
                 )
+            } else {
+                var f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                if (!T.dark) f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                    View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                @Suppress("DEPRECATION")
+                w.decorView.systemUiVisibility = f
             }
         } catch (e: Exception) {
         }
