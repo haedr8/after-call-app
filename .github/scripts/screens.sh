@@ -416,12 +416,15 @@ if adb shell telecom get-default-dialer 2>/dev/null | grep -q "$PKG"; then
     adb shell dumpsys telecom 2>/dev/null | grep -aiE "phoneAccount|TargetPhoneAccount|SET_PHONE_ACCOUNT|START_OUTGOING" | tail -4 | cut -c1-200 | sed 's/^/      /'
     adb emu gsm cancel 077011 >/dev/null 2>&1
     adb shell input keyevent 6 >/dev/null 2>&1; sleep 4
+    adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard >/dev/null 2>&1
     adb shell content query --uri content://call_log/calls --projection number:subscription_id --sort "date\ DESC" 2>/dev/null | head -1 | tee /tmp/last.txt | sed 's/^/      آخر سجل: /'
     if grep -q "subscription_id=$WANT" /tmp/last.txt; then echo "    نجح: طلعت من الشريحة الصح"; else echo "::error::صادرة شريحة $N طلعت من حساب ثاني"; FAIL=1; fi
   done
 fi
 adb shell telecom unregister-phone-account $SIMCOMP TESTSIM2 0 >/dev/null 2>&1
 adb shell input keyevent 6 >/dev/null 2>&1; adb shell telecom cleanup-stuck-calls >/dev/null 2>&1
+# زر إنهاء المكالمة يطفي الشاشة إذا ماكو مكالمة
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard >/dev/null 2>&1
 adb shell input keyevent 3; sleep 3
 
 # ============ الوضع الداكن ============
