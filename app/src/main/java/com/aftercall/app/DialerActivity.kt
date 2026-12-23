@@ -25,6 +25,9 @@ class DialerActivity : Activity() {
     private lateinit var nameV: TextView
     private lateinit var hint: TextView
     private var tone: ToneGenerator? = null
+    private var sims: List<Sims.Sim> = emptyList()
+    private var pendingSim: Sims.Sim? = null
+    private var built = false
 
     private fun dp(v: Int) = T.dp(this, v)
 
@@ -44,6 +47,7 @@ class DialerActivity : Activity() {
                 startActivity(
                     Intent(this, CallDialogActivity::class.java)
                         .putExtra("number", n).putExtra("name", Phone.name(this, n))
+                        .putExtra("sim", intent?.getStringExtra("sim") ?: "")
                 )
                 finish()
                 return
@@ -56,6 +60,14 @@ class DialerActivity : Activity() {
         build()
     }
 
+    // إذا دخلت أو طلعت شريحة والتطبيق مفتوح، تتحدث الأزرار
+    override fun onResume() {
+        super.onResume()
+        if (!built) return
+        val now = Sims.dual(this)
+        if (now.map { it.id + it.full } != sims.map { it.id + it.full }) build()
+    }
+
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         val d = intent?.data
@@ -65,6 +77,7 @@ class DialerActivity : Activity() {
                 startActivity(
                     Intent(this, CallDialogActivity::class.java)
                         .putExtra("number", n).putExtra("name", Phone.name(this, n))
+                        .putExtra("sim", intent.getStringExtra("sim") ?: "")
                 )
             } else {
                 number = StringBuilder(n)
@@ -74,6 +87,8 @@ class DialerActivity : Activity() {
     }
 
     private fun build() {
+        sims = Sims.dual(this)
+        built = true
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(T.BG)
@@ -108,7 +123,12 @@ class DialerActivity : Activity() {
         }
         root.addView(display, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(nameV)
-        val hintV = T.label(this, "اضغط مطوّلًا على الرقم للصق أو النسخ • زر الاتصال: خيارات، ومطوّلًا: اتصال مباشر", 12f, T.MUTED)
+        val hintV = T.label(
+            this,
+            if (sims.isEmpty()) "اضغط مطوّلًا على الرقم للصق أو النسخ • زر الاتصال: خيارات، ومطوّلًا: اتصال مباشر"
+            else "اضغط مطوّلًا على الرقم للصق أو النسخ • زر الشريحة: اتصال مباشر، ومطوّلًا: خيارات",
+            12f, T.MUTED
+        )
         hintV.gravity = Gravity.CENTER
         hintV.tag = "hint"
         root.addView(hintV)
@@ -142,11 +162,40 @@ class DialerActivity : Activity() {
         }
         val lpx = { LinearLayout.LayoutParams(0, keyH, 1f).also { it.setMargins(dp(4), dp(3), dp(4), dp(3)) } }
         last.addView(contacts, lpx())
-        last.addView(call, lpx())
+        if (sims.isEmpty()) last.addView(call, lpx())
+        else for (s in sims) last.addView(simKey(s), lpx().also { it.weight = 2f })
         last.addView(del, lpx())
         root.addView(last, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
         update()
+    }
+
+    // زر اتصال لكل شريحة: ضغطة تتصل منها مباشرة، ومطوّلة تفتح الخيارات
+    private fun simKey(s: Sims.Sim): View {
+        val b = TextView(this)
+        b.text = if (s.name.isBlank()) s.short else s.short + "\n" + s.name
+        b.setTextColor(0xFFFFFFFF.toInt())
+        b.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        b.gravity = Gravity.CENTER
+        b.maxLines = 2
+        b.ellipsize = android.text.TextUtils.TruncateAt.END
+        b.setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, TypedValue.COMPLEX_UNIT_SP)
+        b.background = T.ripple(this, s.color, 18)
+        b.setPadding(dp(8), dp(4), dp(8), dp(4))
+        T.iconStart(this, b, R.drawable.ic_call, 0xFFFFFFFF.toInt(), 22)
+        b.contentDescription = "اتصال من " + s.full
+        b.setOnClickListener {
+            if (number.isEmpty()) doCall()
+            else {
+                pendingSim = s
+                Phone.place(this, number.toString(), s)
+            }
+        }
+        b.setOnLongClickListener {
+            if (number.isNotEmpty()) doCall(s)
+            true
+        }
+        return b
     }
 
     private fun iconKey(icon: Int, tint: Int, bg: Int, onClick: () -> Unit): FrameLayout {
@@ -265,7 +314,7 @@ class DialerActivity : Activity() {
         }
     }
 
-    private fun doCall() {
+    private fun doCall(s: Sims.Sim? = null) {
         if (number.isEmpty()) {
             if (Phone.granted(this, Manifest.permission.READ_CALL_LOG)) {
                 try {
@@ -283,6 +332,7 @@ class DialerActivity : Activity() {
         startActivity(
             Intent(this, CallDialogActivity::class.java)
                 .putExtra("number", n).putExtra("name", Phone.name(this, n))
+                .putExtra("sim", s?.id ?: "")
         )
     }
 
@@ -303,7 +353,10 @@ class DialerActivity : Activity() {
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, g: IntArray) {
         super.onRequestPermissionsResult(rc, p, g)
-        if (rc == 41 && g.isNotEmpty() && g[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) doCall()
+        if (rc == 41 && g.isNotEmpty() && g[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            val s = pendingSim
+            if (s != null && number.isNotEmpty()) Phone.place(this, number.toString(), s) else doCall()
+        }
     }
 
     override fun onDestroy() {

@@ -17,7 +17,11 @@ class CallMeta(
     var number: String = "",
     var name: String = "",
     var incoming: Boolean = false,
-    var answered: Boolean = false
+    var answered: Boolean = false,
+    // فارغة إذا الجهاز بشريحة وحدة
+    var simId: String = "",
+    var simSlot: Int = 0,
+    var simText: String = ""
 )
 
 object CallManager {
@@ -76,7 +80,23 @@ class CallService : InCallService() {
                 m.number = numberOf(call)
                 if (m.number.isNotBlank()) m.name = Phone.name(this@CallService, m.number)
             }
+            if (m != null && m.simId.isBlank()) {
+                fillSim(call, m)
+                if (m.simId.isNotBlank()) refreshNotif()
+            }
             CallManager.changed()
+        }
+    }
+
+    // على أي شريحة هذي المكالمة؟ بالصادرة تتحدد بعد ما يختار المستخدم
+    private fun fillSim(call: Call, m: CallMeta) {
+        try {
+            val id = call.details?.accountHandle?.id ?: return
+            val s = Sims.find(Sims.dual(this), id) ?: return
+            m.simId = s.id
+            m.simSlot = s.slot
+            m.simText = s.full
+        } catch (e: Exception) {
         }
     }
 
@@ -97,6 +117,7 @@ class CallService : InCallService() {
         m.number = numberOf(call)
         m.name = Phone.name(this, m.number)
         if (call.state == Call.STATE_ACTIVE) m.answered = true
+        fillSim(call, m)
         CallManager.calls.add(call)
         CallManager.meta[call] = m
         call.registerCallback(cb)
@@ -139,7 +160,7 @@ class CallService : InCallService() {
         }
         if (type == 0) return
         try {
-            Notifier.show(applicationContext, 1, "انتهت المكالمة", m.number, m.name, true, type)
+            Notifier.show(applicationContext, 1, "انتهت المكالمة", m.number, m.name, true, type, m.simId)
         } catch (e: Exception) {
         }
         // نافذة الخيارات مباشرة بعد إنهاء مكالمة (واردة أو صادرة) إذا الميزة مفعّلة
@@ -148,7 +169,7 @@ class CallService : InCallService() {
                 startActivity(
                     Intent(this, CallDialogActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        .putExtra("number", m.number).putExtra("name", m.name)
+                        .putExtra("number", m.number).putExtra("name", m.name).putExtra("sim", m.simId)
                 )
             } catch (e: Exception) {
             }
@@ -219,7 +240,13 @@ class CallService : InCallService() {
             val b = Notification.Builder(this, "calls_in")
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(if (ringing) "مكالمة واردة" else "مكالمة")
-                .setContentText(who)
+                .setContentText(
+                    when {
+                        m.simText.isBlank() -> who
+                        ringing -> "على " + m.simText
+                        else -> who + " • " + m.simText
+                    }
+                )
                 .setContentIntent(open)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
@@ -242,6 +269,7 @@ class CallService : InCallService() {
         }
         val b = builder()
         if (ringing) {
+            if (m.simText.isNotBlank()) b.setContentText(who + " • على " + m.simText)
             b.addAction(Notification.Action.Builder(null, "رد", act("ANSWER", 2)).build())
             b.addAction(Notification.Action.Builder(null, "رفض", act("DECLINE", 3)).build())
         } else {

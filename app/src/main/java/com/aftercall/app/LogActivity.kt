@@ -25,13 +25,18 @@ class LogActivity : Activity() {
 
     private class Entry(
         val id: Long, val number: String, val name: String,
-        val type: Int, val date: Long, val dur: Long
+        val type: Int, val date: Long, val dur: Long, val acc: String
     )
 
     private fun dp(v: Int) = T.dp(this, v)
 
     private val main = Handler(Looper.getMainLooper())
     private var items: List<Entry> = emptyList()
+    private var all: List<Entry> = emptyList()
+    private var sims: List<Sims.Sim> = emptyList()
+    private var filter = ""
+    private var failed = false
+    private var chips: LinearLayout? = null
     private var list: ListView? = null
     private var status: TextView? = null
     private var clearBtn: View? = null
@@ -85,6 +90,12 @@ class LogActivity : Activity() {
         clear.visibility = View.GONE
         clearBtn = clear
         col.addView(clear, T.gap(this, 10))
+        val ch = LinearLayout(this)
+        ch.orientation = LinearLayout.HORIZONTAL
+        ch.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        ch.visibility = View.GONE
+        chips = ch
+        col.addView(ch, T.gap(this, 10))
         val s = T.label(this, "جارِ التحميل…", 15f, T.MUTED)
         s.gravity = Gravity.CENTER
         status = s
@@ -96,11 +107,55 @@ class LogActivity : Activity() {
         return col
     }
 
+    // «الكل / شريحة 1 / شريحة 2»، تطلع بس إذا الجهاز بشريحتين
+    private fun drawChips() {
+        val ch = chips ?: return
+        ch.removeAllViews()
+        ch.visibility = if (sims.isEmpty()) View.GONE else View.VISIBLE
+        if (sims.isEmpty()) {
+            filter = ""
+            return
+        }
+        val opts = listOf<Triple<String, String, Int>>(Triple("", "الكل", T.TEAL)) +
+            sims.map { Triple(it.id, it.full, it.color) }
+        for ((id, label, color) in opts) {
+            val on = filter == id
+            val t = T.label(this, label, 14f, if (on) (if (id.isEmpty()) T.ONCOLOR else 0xFFFFFFFF.toInt()) else T.INK, true)
+            t.gravity = Gravity.CENTER
+            t.maxLines = 1
+            t.ellipsize = android.text.TextUtils.TruncateAt.END
+            t.background = T.ripple(this, if (on) color else T.TONAL, 22)
+            t.setPadding(dp(8), 0, dp(8), 0)
+            t.setOnClickListener {
+                filter = id
+                drawChips()
+                show()
+            }
+            val lp = LinearLayout.LayoutParams(0, dp(42), if (id.isEmpty()) 0.7f else 1f)
+            lp.setMargins(dp(3), 0, dp(3), 0)
+            ch.addView(t, lp)
+        }
+    }
+
+    private fun show() {
+        items = if (filter.isEmpty()) all else all.filter { Sims.find(sims, it.acc)?.id == filter }
+        adapter.notifyDataSetChanged()
+        status?.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        status?.text = when {
+            failed -> "ما كدرت أقرأ السجل. تأكد من صلاحية سجل المكالمات"
+            filter.isNotEmpty() -> "لا توجد مكالمات على هذه الشريحة"
+            else -> "لا توجد مكالمات"
+        }
+        clearBtn?.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
+    }
+
     // Reads the log off the main thread so the screen opens immediately.
     private fun load() {
         val my = ++gen
         Thread {
             val out = ArrayList<Entry>()
+            val sl = Sims.dual(applicationContext)
+            var bad = false
             try {
                 val args = Bundle().apply {
                     putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, CallLog.Calls.DATE + " DESC")
@@ -110,7 +165,8 @@ class LogActivity : Activity() {
                     CallLog.Calls.CONTENT_URI,
                     arrayOf(
                         CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME,
-                        CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION
+                        CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION,
+                        CallLog.Calls.PHONE_ACCOUNT_ID
                     ),
                     args, null
                 )?.use { c ->
@@ -118,20 +174,22 @@ class LogActivity : Activity() {
                         out.add(
                             Entry(
                                 c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "",
-                                c.getInt(3), c.getLong(4), c.getLong(5)
+                                c.getInt(3), c.getLong(4), c.getLong(5), c.getString(6) ?: ""
                             )
                         )
                     }
                 }
             } catch (e: Exception) {
+                bad = out.isEmpty()
             }
             main.post {
                 if (my != gen || isFinishing) return@post
-                items = out
-                adapter.notifyDataSetChanged()
-                status?.visibility = if (out.isEmpty()) View.VISIBLE else View.GONE
-                status?.text = "لا توجد مكالمات"
-                clearBtn?.visibility = if (out.isEmpty()) View.GONE else View.VISIBLE
+                all = out
+                failed = bad
+                sims = sl
+                if (sl.none { it.id == filter }) filter = ""
+                drawChips()
+                show()
             }
         }.start()
     }
@@ -166,6 +224,9 @@ class LogActivity : Activity() {
         l2.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         txt.addView(l2)
         line.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val sb = T.label(this, "", 14f, 0xFFFFFFFF.toInt(), true)
+        sb.gravity = Gravity.CENTER
+        line.addView(sb, LinearLayout.LayoutParams(dp(26), dp(30)).also { it.marginStart = dp(8) })
         box.addView(line)
         box.isClickable = true
         val wrap = FrameLayout(this)
@@ -181,6 +242,14 @@ class LogActivity : Activity() {
         val txt = line.getChildAt(1) as LinearLayout
         val l1 = txt.getChildAt(0) as TextView
         val l2 = txt.getChildAt(1) as TextView
+        val sb = line.getChildAt(2) as TextView
+        val sim = Sims.find(sims, e.acc)
+        sb.visibility = if (sim == null) View.GONE else View.VISIBLE
+        if (sim != null) {
+            sb.text = sim.slot.toString()
+            sb.background = T.shape(this, sim.color, 7)
+            sb.contentDescription = sim.full
+        }
         val (arrow, color, kindText) = kind(e)
         a.text = arrow
         a.setTextColor(color)
@@ -197,6 +266,7 @@ class LogActivity : Activity() {
                 startActivity(
                     Intent(this, CallDialogActivity::class.java)
                         .putExtra("number", e.number).putExtra("name", e.name)
+                        .putExtra("sim", sim?.id ?: "")
                 )
             }
         }

@@ -89,24 +89,27 @@ object Phone {
     }
 
     // يرجع true إذا بدأ الاتصال
-    fun place(a: Activity, number: String): Boolean {
+    fun place(a: Activity, number: String, sim: Sims.Sim? = null): Boolean {
         if (number.isBlank()) return false
         if (!granted(a, Manifest.permission.CALL_PHONE)) {
             a.requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 41)
             return false
         }
+        // بدون شريحة محددة يستعمل النظام الشريحة الافتراضية
+        val ex = Bundle()
+        if (sim?.handle != null) ex.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, sim.handle)
         return try {
             val tm = a.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
             // الصلاحية مفحوصة بالأعلى، ونعالج رفض النظام لها صراحةً
             try {
-                tm.placeCall(Uri.fromParts("tel", number, null), Bundle())
+                tm.placeCall(Uri.fromParts("tel", number, null), ex)
             } catch (se: SecurityException) {
                 throw se
             }
             true
         } catch (e: Exception) {
             try {
-                a.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+                a.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)).putExtras(ex))
                 true
             } catch (e2: Exception) {
                 Toast.makeText(a, "تعذر الاتصال", Toast.LENGTH_SHORT).show()

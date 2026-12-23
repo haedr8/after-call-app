@@ -30,6 +30,9 @@ class CallDialogActivity : Activity() {
     private var number = ""
     private var name = ""
     private var noteView: TextView? = null
+    private var sims: List<Sims.Sim> = emptyList()
+    private var sim: Sims.Sim? = null
+    private var pendingSim: Sims.Sim? = null
 
     private fun dp(v: Int): Int = T.dp(this, v)
 
@@ -38,6 +41,8 @@ class CallDialogActivity : Activity() {
         T.sync(this)
         number = Store.cleanPhone(intent.getStringExtra("number") ?: "")
         name = intent.getStringExtra("name") ?: ""
+        sims = Sims.dual(this)
+        sim = Sims.find(sims, intent.getStringExtra("sim"))
         build()
     }
 
@@ -74,6 +79,17 @@ class CallDialogActivity : Activity() {
             sub.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             htx.addView(sub)
             head.addView(htx, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val sm = sim
+            if (sm != null) {
+                val tag = T.label(this, if (sm.name.isBlank()) sm.short else sm.short + "\n" + sm.name, 12f, 0xFFFFFFFF.toInt(), true)
+                tag.gravity = Gravity.CENTER
+                tag.maxLines = 2
+                tag.maxWidth = dp(110)
+                tag.ellipsize = android.text.TextUtils.TruncateAt.END
+                tag.background = T.shape(this, sm.color, 12)
+                tag.setPadding(dp(10), dp(4), dp(10), dp(4))
+                head.addView(tag)
+            }
             root.addView(head)
 
             val nv = T.label(this, "", 14f, T.WARN, true)
@@ -88,9 +104,27 @@ class CallDialogActivity : Activity() {
             val main = LinearLayout(this)
             main.orientation = LinearLayout.HORIZONTAL
             main.layoutDirection = View.LAYOUT_DIRECTION_RTL
-            main.addView(bigBtn("اتصال", R.drawable.ic_call, T.TEAL) { callBack() }, bigLp())
+            val other = if (sm != null) sims.firstOrNull { it.id != sm.id } else null
+            val callBtn = bigBtn(
+                if (sm != null) "اتصال من " + sm.short else "اتصال",
+                R.drawable.ic_call, sm?.color ?: T.TEAL
+            ) { callBack() }
+            if (sm != null) {
+                callBtn.setTextColor(0xFFFFFFFF.toInt())
+                T.iconTop(this, callBtn, R.drawable.ic_call, 0xFFFFFFFF.toInt(), 24)
+            }
+            if (other != null) callBtn.setOnLongClickListener {
+                dial(other)
+                true
+            }
+            main.addView(callBtn, bigLp())
             main.addView(bigBtn("اتصال واتساب", R.drawable.ic_call, WA_GREEN) { waCall() }, bigLp())
             root.addView(main, T.gap(this, 14))
+            if (other != null) {
+                val tip = T.label(this, "ضغطة مطولة على «اتصال»: من " + other.full, 12f, T.MUTED)
+                tip.gravity = Gravity.CENTER
+                root.addView(tip, T.gap(this, 6))
+            }
 
             // ---- رسائل واتساب الجاهزة ----
             root.addView(T.label(this, "رسالة واتساب جاهزة", 13f, T.MUTED, true), T.gap(this, 16))
@@ -380,7 +414,7 @@ class CallDialogActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 41 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
-            callBack()
+            if (number.isNotBlank()) dial(pendingSim) else callBack()
         }
     }
 
@@ -540,10 +574,17 @@ class CallDialogActivity : Activity() {
         finish()
     }
 
+    // يبدأ الاتصال مباشرة، وإذا الصلاحية ناقصة يطلبها ثم يكمل بنفس الشريحة
+    private fun dial(s: Sims.Sim?) {
+        pendingSim = s
+        if (Phone.place(this, number, s)) finish()
+    }
+
     private fun callBack() {
         if (number.isNotBlank()) {
-            // يبدأ الاتصال مباشرة، وإذا الصلاحية ناقصة يطلبها ثم يكمل
-            if (Phone.place(this, number)) finish()
+            // شريحتين وما نعرف أي وحدة: نسأل. غير هيج يتصل مباشرة
+            if (sims.isNotEmpty() && sim == null) Sims.ask(this, sims) { dial(it) }
+            else dial(sim)
             return
         }
         try {

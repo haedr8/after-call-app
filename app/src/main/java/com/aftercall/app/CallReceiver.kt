@@ -59,7 +59,7 @@ object Notifier {
 
     fun show(
         ctx: Context, id: Int, title: String, number: String, name: String,
-        alert: Boolean = true, type: Int = 0
+        alert: Boolean = true, type: Int = 0, sim: String = ""
     ) {
         if (type != 0 && !Store.allows(ctx, type)) return
         val missed = type == 3 || type == 5
@@ -81,6 +81,7 @@ object Notifier {
         val i = Intent(ctx, CallDialogActivity::class.java).apply {
             putExtra("number", number)
             putExtra("name", name)
+            putExtra("sim", sim)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -100,6 +101,8 @@ object Notifier {
             .setOnlyAlertOnce(true)
         if (missed && number.isNotBlank()) {
             val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number)))
+                .setPackage(if (Phone.isDefault(ctx)) ctx.packageName else null)
+                .putExtra("sim", sim)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val wa = Store.waIntent(ctx, number, "السلام عليكم", Store.waPackage(ctx))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

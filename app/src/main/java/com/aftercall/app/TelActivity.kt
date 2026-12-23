@@ -21,6 +21,7 @@ class TelActivity : Activity() {
             startActivity(
                 Intent(this, CallDialogActivity::class.java)
                     .putExtra("number", n).putExtra("name", Phone.name(this, n))
+                    .putExtra("sim", intent?.getStringExtra("sim") ?: "")
             )
         } else {
             startActivity(

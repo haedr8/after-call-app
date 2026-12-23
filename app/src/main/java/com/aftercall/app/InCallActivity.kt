@@ -168,7 +168,7 @@ class InCallActivity : Activity() {
         } catch (e: Exception) {
             false
         }
-        val sigNow = p.state.toString() + "|" + m.name + "|" + m.number + "|" +
+        val sigNow = p.state.toString() + "|" + m.name + "|" + m.number + "|" + m.simId + "|" +
             CallManager.others().joinToString(",") { it.state.toString() } + "|" + currentRoute() + "|" + muted0 +
             "|" + padOpen
         if (sigNow == sig && stateV != null) {
@@ -198,6 +198,19 @@ class InCallActivity : Activity() {
             val n = big(Store.prettyLtr(m.number), 16f, 0xFFB7D3D6.toInt())
             n.textDirection = View.TEXT_DIRECTION_LTR
             root.addView(n)
+        }
+
+        if (m.simText.isNotBlank() && !padOpen) {
+            val ringNow = p.state == Call.STATE_RINGING
+            val tag = big((if (ringNow) "على " else "") + m.simText, if (ringNow) 18f else 15f, 0xFFFFFFFF.toInt(), true)
+            tag.background = T.shape(this, Sims.colorOf(m.simSlot), 24)
+            tag.setPadding(dp(20), dp(8), dp(20), dp(8))
+            val tp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            tp.gravity = Gravity.CENTER_HORIZONTAL
+            tp.topMargin = dp(16)
+            root.addView(tag, tp)
         }
 
         for (o in CallManager.others()) {
@@ -317,7 +330,10 @@ class InCallActivity : Activity() {
                 p.disconnect()
                 return
             }
-            val names = accts.map { tm.getPhoneAccount(it)?.label?.toString() ?: "SIM" }.toTypedArray()
+            val sims = Sims.dual(this)
+            val names = accts.map { h ->
+                sims.firstOrNull { it.handle == h }?.full ?: tm.getPhoneAccount(h)?.label?.toString() ?: "SIM"
+            }.toTypedArray()
             T.dialog(this)
                 .setTitle("اتصال عبر أي شريحة؟")
                 .setItems(names) { _, w -> p.phoneAccountSelected(accts[w], false) }

@@ -19,18 +19,23 @@ object Ui {
             val w = a.window
             // الأشرطة شفافة من الثيم (Haulni.Light/Dark)، ولون الخلفية يبين وراها
             w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(T.BG))
+            val dec = w.decorView
+            // نفس سلوك أندرويد 15 فما فوق على كل النسخ
+            if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false)
+            barIcons(w, dec)
+            // مرة ثانية بعد ما تلتصق النافذة: الضبط قبلها كان ينمحي،
+            // فتطلع الساعة وزر الرجوع بيض على خلفية فاتحة
+            dec.post { barIcons(w, dec) }
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun barIcons(w: android.view.Window, dec: View) {
+        try {
             if (Build.VERSION.SDK_INT >= 30) {
-                // نفس سلوك أندرويد 15 فما فوق على كل النسخ
-                w.setDecorFitsSystemWindows(false)
-                val ctl = w.insetsController
-                val light = if (T.dark) 0 else
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                ctl?.setSystemBarsAppearance(
-                    light,
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                )
+                val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                w.insetsController?.setSystemBarsAppearance(if (T.dark) 0 else mask, mask)
             } else {
                 var f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
                     View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
@@ -38,7 +43,7 @@ object Ui {
                 if (!T.dark) f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
                     View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                 @Suppress("DEPRECATION")
-                w.decorView.systemUiVisibility = f
+                dec.systemUiVisibility = f
             }
         } catch (e: Exception) {
         }

@@ -345,6 +345,83 @@ XML
   *) echo "::warning::تعذّر جعل التطبيق هاتفاً افتراضياً؛ تخطّي اختبار المكالمة" ;;
 esac
 
+# ============ شريحتين ============
+# المحاكي بيه شريحة وحدة، فنسجّل حساب شريحة ثانية عند النظام نفسه ونفحص
+# الواجهات بالطريق الحقيقي. قبلها نتأكد أن صاحب الشريحة الوحدة ما تغيّر عليه شي.
+echo "===== DUAL SIM ====="
+ui_has () { # يدوّر نص بالشاشة الحالية
+  adb shell rm -f /sdcard/s.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/s.xml >/dev/null 2>&1
+  adb shell cat /sdcard/s.xml 2>/dev/null | grep -qF "$1"
+}
+must () { # وصف  نص
+  if ui_has "$2"; then echo "    نجح: $1"; else echo "::error::شريحتين: $1 — ما لكيت «$2»"; FAIL=1; fi
+}
+SIMCOMP=com.android.phone/com.android.services.telephony.TelephonyConnectionService
+adb shell am force-stop $PKG >/dev/null 2>&1; sleep 2
+adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1; sleep 4; dismiss_dialogs
+if ui_has "شريحة"; then echo "::error::جهاز بشريحة وحدة ظهرت له أزرار الشرايح"; FAIL=1; else echo "    نجح: شريحة وحدة = الشكل العادي"; fi
+SIM1=$(adb shell content query --uri content://call_log/calls --projection subscription_id 2>/dev/null | grep -o 'subscription_id=.*' | grep -v NULL | head -1 | cut -d= -f2 | tr -d '\r')
+echo "    معرّف الشريحة الأصلية: $SIM1"
+adb shell telecom register-sim-phone-account $SIMCOMP TESTSIM2 0 Zain 2>&1 | head -2
+adb shell telecom set-phone-account-enabled $SIMCOMP TESTSIM2 0 2>&1 | head -2
+NOW=$(adb shell date +%s | tr -d '\r')
+addlog () { adb shell content insert --uri content://call_log/calls --bind number:s:$1 --bind type:i:$2 --bind "date:l:$((NOW-$3))000" --bind duration:i:35 --bind new:i:0 --bind subscription_id:s:"$4" --bind subscription_component_name:s:$SIMCOMP; }
+addlog 07701110001 1 60 TESTSIM2; addlog 07701110002 2 120 "$SIM1"; addlog 07701110003 3 180 TESTSIM2
+sleep 2
+adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1; sleep 4; dismiss_dialogs
+if ! ui_has "شريحة 2"; then
+  adb shell dumpsys telecom 2>/dev/null | grep -aiE "TESTSIM2|PhoneAccount:" | head -6
+fi
+must "زر الشريحة 1 باللوحة" "شريحة 1"
+must "زر الشريحة 2 باللوحة" "شريحة 2"
+adb exec-out screencap -p > shots/40-dual-dialer.png
+adb shell am start -n "$PKG/$CLSPKG.LogActivity" >/dev/null 2>&1; sleep 4
+must "تصفية السجل" "الكل"
+adb exec-out screencap -p > shots/41-dual-log.png
+tap_contains 'text="شريحة 2' ; sleep 1
+must "مكالمة الشريحة 2 بالتصفية" "0770 111 0001"
+if ui_has "0770 111 0002"; then echo "::error::تصفية الشريحة 2 تعرض مكالمة الشريحة 1"; FAIL=1; fi
+adb exec-out screencap -p > shots/42-dual-log-filter.png
+adb shell am start -n "$PKG/$CLSPKG.CallDialogActivity" --es number 07701110001 --es name Test --es sim TESTSIM2 >/dev/null 2>&1; sleep 3
+must "نافذة ما بعد المكالمة تعرف الشريحة" "اتصال من شريحة 2"
+adb exec-out screencap -p > shots/43-dual-postcall.png
+adb shell input keyevent 4; sleep 1
+adb shell am start -n "$PKG/$CLSPKG.CallDialogActivity" --es number 07701110009 >/dev/null 2>&1; sleep 3
+tap_text "اتصال"; sleep 1
+must "يسأل لما الشريحة مو معروفة" "تتصل من أي شريحة؟"
+adb exec-out screencap -p > shots/44-dual-ask.png
+adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1
+if adb shell telecom get-default-dialer 2>/dev/null | grep -q "$PKG"; then
+  # مكالمة واردة حقيقية على الشريحة الأصلية
+  adb emu gsm call 07700155714 >/dev/null 2>&1; sleep 6
+  adb shell am start -n "$PKG/$CLSPKG.InCallActivity" >/dev/null 2>&1; sleep 3
+  adb exec-out screencap -p > shots/45-dual-incoming.png
+  must "المكالمة الواردة تبين شريحتها" "على شريحة"
+  adb emu gsm accept 07700155714 >/dev/null 2>&1; sleep 3
+  adb emu gsm cancel 07700155714 >/dev/null 2>&1; sleep 6
+  adb exec-out screencap -p > shots/46-dual-after.png
+  if ui_has "اتصال من شريحة"; then echo "    نجح: بعد المكالمة يرجع بنفس الشريحة"; else echo "::warning::نافذة ما بعد المكالمة ما ظهرت أو بدون شريحة"; fi
+  adb shell input keyevent 4; sleep 1
+  # صادرة: نضغط زر كل شريحة ونسأل النظام من أي حساب طلعت
+  for N in 1 2; do
+    adb shell am force-stop $PKG >/dev/null 2>&1; sleep 2
+    adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1; sleep 4
+    for D in 0 7 7 0 1 1; do tap_text "$D" >/dev/null; done
+    adb logcat -c
+    tap_contains "text=\"شريحة $N"; sleep 3
+    adb exec-out screencap -p > shots/47-dual-out-$N.png
+    WANT="$SIM1"; [ $N = 2 ] && WANT=TESTSIM2
+    echo "    صادرة من شريحة $N (المتوقع $WANT):"
+    adb shell content query --uri content://call_log/calls --projection number:subscription_id --sort "date\ DESC" 2>/dev/null | head -2 | sed 's/^/      /'
+    adb shell dumpsys telecom 2>/dev/null | grep -aiE "phoneAccount|TargetPhoneAccount|SET_PHONE_ACCOUNT|START_OUTGOING" | tail -4 | cut -c1-200 | sed 's/^/      /'
+    adb emu gsm cancel 077011 >/dev/null 2>&1
+    adb shell input keyevent 6 >/dev/null 2>&1; sleep 4
+    adb shell content query --uri content://call_log/calls --projection number:subscription_id --sort "date\ DESC" 2>/dev/null | head -1 | tee /tmp/last.txt | sed 's/^/      آخر سجل: /'
+    if grep -q "subscription_id=$WANT" /tmp/last.txt; then echo "    نجح: طلعت من الشريحة الصح"; else echo "::error::صادرة شريحة $N طلعت من حساب ثاني"; FAIL=1; fi
+  done
+fi
+adb shell telecom unregister-phone-account $SIMCOMP TESTSIM2 0 >/dev/null 2>&1
+
 # ============ الوضع الداكن ============
 echo "===== DARK MODE ====="
 adb shell am force-stop $PKG >/dev/null 2>&1
@@ -432,6 +509,28 @@ PYEOF
 else
   echo "::warning::ما كو لقطات داكنة لفحصها"
 fi
+
+# الساعة والبطارية وأزرار الرجوع: كانت بيضاء على خلفية فاتحة فاختفت،
+# واكتشفها مستخدم. نقيس فرق السطوع بين الأيقونات وخلفية الشريط.
+echo "===== BAR ICONS ====="
+BAROUT=$(python3 - <<'PYEOF'
+import glob, sys
+try:
+    from PIL import Image
+except Exception:
+    print("SKIP"); sys.exit(0)
+fs = [f for p in ("0[1-6]*", "09*", "12*", "30*", "31*", "40*", "41*") for f in sorted(glob.glob("shots/%s.png" % p))]
+for f in fs:
+    if "budget" in f.lower(): continue   # تفتح فوقها نافذة تعتّم الشريط
+    im = Image.open(f).convert("L"); w, h = im.size
+    for part, box in (("status", (0, 20, w, 110)), ("nav", (w * 3 // 10, h - 50, w * 7 // 10, h - 10))):
+        c = im.crop(box); bg = max(c.getcolors(256))[1]; lo, hi = c.getextrema()
+        d = max(bg - lo, hi - bg)
+        print("%s %s %s bg=%d diff=%d" % ("OK" if d >= 80 else "BAD", f.split("/")[-1], part, bg, d))
+PYEOF
+)
+echo "$BAROUT" | sed 's/^/    /'
+if echo "$BAROUT" | grep -q "^BAD"; then echo "::error::أيقونات الشريط ما تبين على خلفيتها"; FAIL=1; fi
 
 echo "===== أي تطبيق تعلّق؟ ====="
 adb logcat -d 2>/dev/null | grep -a "ANR in" | sed 's/.*ANR in /ANR: /' | sort -u | head -5 || echo "لا شيء"

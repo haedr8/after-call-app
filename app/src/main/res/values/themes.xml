@@ -2,6 +2,7 @@
 <!-- العرض حتى حافة الشاشة بكل النسخ: الأشرطة شفافة والتطبيق يرسم خلفها -->
 <resources>
     <style name="Haulni.Light" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
