@@ -216,7 +216,7 @@ class LogActivity : Activity() {
         line.addView(a, LinearLayout.LayoutParams(dp(40), dp(40)))
         val txt = LinearLayout(this)
         txt.orientation = LinearLayout.VERTICAL
-        txt.setPadding(dp(12), 0, 0, 0)
+        txt.setPaddingRelative(dp(12), 0, 0, 0)
         val l1 = T.label(this, "", 16f, T.INK, true)
         l1.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         txt.addView(l1)

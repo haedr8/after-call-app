@@ -56,7 +56,7 @@ class MainActivity : Activity() {
         r.isClickable = true
         r.addView(T.iconView(this, icon, T.TEAL, 22))
         val t = T.label(this, text, 15f, T.INK, true)
-        t.setPadding(dp(12), 0, 0, 0)
+        t.setPaddingRelative(dp(12), 0, 0, 0)
         r.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         r.setOnClickListener { onClick() }
         parent.addView(r)
@@ -174,7 +174,7 @@ class MainActivity : Activity() {
         // ---- قائمة ----
         val list = T.card(this)
         list.setPadding(dp(16), dp(4), dp(16), dp(4))
-        listRow(list, R.drawable.ic_notif, "التذكيرات (الدهن والنسخة)", false) { startActivity(Intent(this, RemindActivity::class.java)) }
+        listRow(list, R.drawable.ic_history, "التذكيرات (الدهن والنسخة)", false) { startActivity(Intent(this, RemindActivity::class.java)) }
         listRow(list, R.drawable.ic_tune, "الإعدادات", false) { startActivity(Intent(this, SettingsActivity::class.java)) }
         listRow(list, R.drawable.ic_shield, "مركز الإعداد والأذونات", false) { startActivity(Intent(this, SetupActivity::class.java)) }
         listRow(list, R.drawable.ic_info, "كيف يعمل التطبيق", false) { showHow() }
