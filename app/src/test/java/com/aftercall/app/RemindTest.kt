@@ -8,7 +8,7 @@ import java.util.Calendar
 
 class RemindTest {
     private fun at(day: Int, h: Int = 9): Long =
-        Calendar.getInstance().apply { set(2026, Calendar.JANUARY, 1, h, 0, 0); add(Calendar.DAY_OF_YEAR, day) }.timeInMillis
+        Calendar.getInstance().apply { set(2026, Calendar.JANUARY, 1, h, 0, 0); set(Calendar.MILLISECOND, 0); add(Calendar.DAY_OF_YEAR, day) }.timeInMillis
 
     @Test
     fun countsCalendarDays() {
