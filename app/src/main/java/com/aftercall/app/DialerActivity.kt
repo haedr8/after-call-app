@@ -40,7 +40,10 @@ class DialerActivity : Activity() {
             finish()
             return
         }
-        if (d != null && d.scheme == "tel") {
+        val kept = b?.getString("number") ?: ""
+        if (kept.isNotEmpty()) {
+            number.append(kept)
+        } else if (d != null && d.scheme == "tel") {
             number.append(Uri.decode(d.schemeSpecificPart ?: ""))
             if (number.isNotBlank() && Store.getBool(this, "intercept", true)) {
                 val n = number.toString()
@@ -58,6 +61,12 @@ class DialerActivity : Activity() {
         } catch (e: Exception) {
         }
         build()
+    }
+
+    // تدوير الشاشة كان يمسح الرقم اللي كتبته
+    override fun onSaveInstanceState(o: Bundle) {
+        super.onSaveInstanceState(o)
+        o.putString("number", number.toString())
     }
 
     // إذا دخلت أو طلعت شريحة والتطبيق مفتوح، تتحدث الأزرار

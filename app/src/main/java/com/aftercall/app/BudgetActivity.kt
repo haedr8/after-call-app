@@ -271,6 +271,7 @@ class BudgetActivity : Activity() {
         if (number) {
             et.inputType = InputType.TYPE_CLASS_NUMBER
             et.textDirection = View.TEXT_DIRECTION_LTR
+            et.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         }
         et.setText(text)
         return et
@@ -287,46 +288,48 @@ class BudgetActivity : Activity() {
     private fun askSalary() {
         val cur = Budget.salary(this)
         val et = input("مثال: 750000", true, if (cur > 0) cur.toString() else "")
-        T.dialog(this)
+        val dlg = T.dialog(this)
             .setTitle("راتبك (أو المبلغ اللي تبدأ فيه)")
             .setView(box(et))
-            .setPositiveButton("حفظ") { _, _ ->
-                val v = Budget.parse(et.text.toString())
-                if (v <= 0) {
-                    Toast.makeText(this, "اكتب مبلغ صحيح", Toast.LENGTH_SHORT).show()
-                } else {
-                    Budget.setSalary(this, v)
-                    Budget.start(this)
-                    refresh()
-                }
-            }
             .setNegativeButton("إلغاء", null)
-            .show()
+        T.keep(dlg, "حفظ") {
+            val v = Budget.parse(et.text.toString())
+            if (v <= 0) {
+                Toast.makeText(this, "اكتب مبلغ صحيح", Toast.LENGTH_SHORT).show()
+                return@keep false
+            } else {
+                Budget.setSalary(this, v)
+                Budget.start(this)
+                refresh()
+            }
+            true
+        }
     }
 
     private fun askAmount(title: String, cat: String, old: Entry?, income: Boolean) {
         val a = input("المبلغ", true, if (old != null) old.amount.toString() else "")
         val n = input("ملاحظة (اختياري)", false, old?.note ?: "")
-        T.dialog(this)
+        val dlg = T.dialog(this)
             .setTitle(title + " — " + cat)
             .setView(box(a, n))
-            .setPositiveButton("حفظ") { _, _ ->
-                val v = Budget.parse(a.text.toString())
-                if (v <= 0) {
-                    Toast.makeText(this, "اكتب مبلغ صحيح", Toast.LENGTH_SHORT).show()
-                } else if (old == null) {
-                    Budget.add(
-                        this,
-                        Entry(System.currentTimeMillis(), System.currentTimeMillis(), v, cat, n.text.toString().trim(), income)
-                    )
-                    refresh()
-                } else {
-                    Budget.replace(this, Entry(old.id, old.t, v, old.cat, n.text.toString().trim(), old.income))
-                    refresh()
-                }
-            }
             .setNegativeButton("إلغاء", null)
-            .show()
+        T.keep(dlg, "حفظ") {
+            val v = Budget.parse(a.text.toString())
+            if (v <= 0) {
+                Toast.makeText(this, "اكتب مبلغ صحيح", Toast.LENGTH_SHORT).show()
+                return@keep false
+            } else if (old == null) {
+                Budget.add(
+                    this,
+                    Entry(System.currentTimeMillis(), System.currentTimeMillis(), v, cat, n.text.toString().trim(), income)
+                )
+                refresh()
+            } else {
+                Budget.replace(this, Entry(old.id, old.t, v, old.cat, n.text.toString().trim(), old.income))
+                refresh()
+            }
+            true
+        }
     }
 
     private fun askNewCat() {
@@ -385,22 +388,23 @@ class BudgetActivity : Activity() {
         cb.text = (if (rem >= 0) "أضف المتبقي لراتب الدورة الجديدة (" else "اخصم العجز من الدورة الجديدة (") +
             Budget.fmt(Math.abs(rem)) + ")"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        T.dialog(this)
+        val dlg = T.dialog(this)
             .setTitle("بدء دورة جديدة")
             .setMessage("تُحفظ الدورة الحالية بسجل الدورات السابقة وتبدأ عمليات جديدة.")
             .setView(box(et, cb))
-            .setPositiveButton("ابدأ") { _, _ ->
-                val v = Budget.parse(et.text.toString())
-                if (v <= 0) {
-                    Toast.makeText(this, "اكتب راتب صحيح", Toast.LENGTH_SHORT).show()
-                } else {
-                    Budget.newCycle(this, v, cb.isChecked)
-                    showAll = false
-                    refresh()
-                }
-            }
             .setNegativeButton("إلغاء", null)
-            .show()
+        T.keep(dlg, "ابدأ") {
+            val v = Budget.parse(et.text.toString())
+            if (v <= 0) {
+                Toast.makeText(this, "اكتب راتب صحيح", Toast.LENGTH_SHORT).show()
+                return@keep false
+            } else {
+                Budget.newCycle(this, v, cb.isChecked)
+                showAll = false
+                refresh()
+            }
+            true
+        }
     }
 
     private fun showHistory() {
@@ -470,50 +474,100 @@ class BudgetActivity : Activity() {
         cb.text = "احسبها بفلوسي (تزيد إذا أنا مداين، وتنقص إذا داينت)"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
         cb.isChecked = true
-        T.dialog(this)
+        val dlg = T.dialog(this)
             .setTitle("دين جديد")
             .setView(ScrollView(this).also { it.addView(box(rg, who, amt, note, cb)) })
-            .setPositiveButton("حفظ") { _, _ ->
-                val v = Budget.parse(amt.text.toString())
-                val name = who.text.toString().trim()
-                if (v <= 0 || name.isEmpty()) {
-                    Toast.makeText(this, "اكتب الاسم والمبلغ", Toast.LENGTH_SHORT).show()
-                } else {
-                    val owe = rg.checkedRadioButtonId == id1
-                    val now = System.currentTimeMillis()
-                    Budget.addDebt(this, Debt(now, name, v, 0L, owe, note.text.toString().trim(), now))
-                    if (cb.isChecked) {
-                        Budget.add(
-                            this,
-                            Entry(now + 1, now, v, if (owe) "💳 مداين من " + name else "💳 داينت " + name, "", owe)
-                        )
-                    }
-                    refresh()
+            .setNegativeButton("إلغاء", null)
+        T.keep(dlg, "حفظ") {
+            val v = Budget.parse(amt.text.toString())
+            val name = who.text.toString().trim()
+            if (v <= 0 || name.isEmpty()) {
+                Toast.makeText(this, "اكتب الاسم والمبلغ", Toast.LENGTH_SHORT).show()
+                return@keep false
+            } else {
+                val owe = rg.checkedRadioButtonId == id1
+                val now = System.currentTimeMillis()
+                Budget.addDebt(this, Debt(now, name, v, 0L, owe, note.text.toString().trim(), now))
+                if (cb.isChecked) {
+                    Budget.add(
+                        this,
+                        Entry(now + 1, now, v, if (owe) "💳 مداين من " + name else "💳 داينت " + name, "", owe)
+                    )
                 }
+                refresh()
             }
+            true
+        }
+    }
+
+    private fun debtMenu(d: Debt) {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (!d.owe) items.add("📩 ذكّره بالواتساب" to { askRemind(d) })
+        items.add((if (d.owe) "💸 رجّعت له مبلغ" else "💵 رجّع لي مبلغ") to { askPayment(d, false) })
+        items.add("✅ خلص الدين كله" to { askPayment(d, true) })
+        items.add("🗑 حذف" to { askDeleteDebt(d) })
+        T.dialog(this)
+            .setTitle(d.who + " — " + Budget.fmt(d.left))
+            .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    private fun askDeleteDebt(d: Debt) {
+        // عملية الدين تنحفظ برقم الدين + 1. إذا انمسح الدين وبقت، يبقى الرصيد غلط
+        val entry = if (d.paid == 0L) Budget.entries(this).firstOrNull { it.id == d.id + 1 && it.amount == d.total } else null
+        val cb = CheckBox(this)
+        T.choice(cb)
+        cb.text = "امسح مبلغه من العمليات هم"
+        cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        cb.isChecked = true
+        val b = T.dialog(this).setTitle("حذف هذا الدين؟")
+        if (entry != null) b.setView(box(cb))
+        b.setPositiveButton("حذف") { _, _ ->
+            Budget.deleteDebt(this, d.id)
+            if (entry != null && cb.isChecked) Budget.delete(this, entry.id)
+            refresh()
+        }
             .setNegativeButton("إلغاء", null)
             .show()
     }
 
-    private fun debtMenu(d: Debt) {
-        T.dialog(this)
-            .setTitle(d.who + " — " + Budget.fmt(d.left))
-            .setItems(arrayOf(if (d.owe) "💸 رجّعت له مبلغ" else "💵 رجّع لي مبلغ", "✅ خلص الدين كله", "🗑 حذف")) { _, w ->
-                when (w) {
-                    0 -> askPayment(d, false)
-                    1 -> askPayment(d, true)
-                    else -> T.dialog(this)
-                        .setTitle("حذف هذا الدين؟")
-                        .setPositiveButton("حذف") { _, _ ->
-                            Budget.deleteDebt(this, d.id)
-                            refresh()
-                        }
-                        .setNegativeButton("إلغاء", null)
-                        .show()
+    // التطبيق يفتح المحادثة والرسالة جاهزة، والإرسال بيد المستخدم
+    private fun askRemind(d: Debt) {
+        val ph = input("رقمه (إذا فارغ تختاره من واتساب)", false, d.phone)
+        ph.inputType = InputType.TYPE_CLASS_PHONE
+        ph.textDirection = View.TEXT_DIRECTION_LTR
+        val msg = input("الرسالة", false, Budget.remindText(d))
+        msg.minLines = 3
+        val dlg = T.dialog(this)
+            .setTitle("تذكير " + d.who)
+            .setView(ScrollView(this).also { it.addView(box(ph, msg)) })
+            .setNegativeButton("إلغاء", null)
+        T.keep(dlg, "فتح واتساب") {
+            val n = Store.cleanPhone(ph.text.toString())
+            if (n.isNotEmpty() && n.length < 7) {
+                Toast.makeText(this, "الرقم ناقص", Toast.LENGTH_SHORT).show()
+                return@keep false
+            }
+            if (n != d.phone) {
+                Budget.replaceDebt(this, Debt(d.id, d.who, d.total, d.paid, d.owe, d.note, d.t, n))
+                refresh()
+            }
+            val t = msg.text.toString().trim()
+            val pkg = Store.waPackage(this)
+            if (pkg == null || !Store.isInstalled(this, pkg)) {
+                Toast.makeText(this, "واتساب غير موجود", Toast.LENGTH_SHORT).show()
+                return@keep false
+            } else {
+                try {
+                    startActivity(Store.waIntent(this, n, t, pkg))
+                } catch (e: Exception) {
+                    Toast.makeText(this, "تعذر فتح واتساب", Toast.LENGTH_SHORT).show()
+                    return@keep false
                 }
             }
-            .setNegativeButton("إغلاق", null)
-            .show()
+            true
+        }
     }
 
     private fun askPayment(d: Debt, full: Boolean) {
@@ -523,27 +577,28 @@ class BudgetActivity : Activity() {
         cb.text = if (d.owe) "احسبها بفلوسي (تنقص)" else "احسبها بفلوسي (تزيد)"
         cb.layoutDirection = View.LAYOUT_DIRECTION_RTL
         cb.isChecked = true
-        T.dialog(this)
+        val dlg = T.dialog(this)
             .setTitle(if (d.owe) "رجّعت فلوس إلى " + d.who else "استلمت فلوس من " + d.who)
             .setView(box(amt, cb))
-            .setPositiveButton("حفظ") { _, _ ->
-                val v = Budget.parse(amt.text.toString()).coerceAtMost(d.left)
-                if (v <= 0) {
-                    Toast.makeText(this, "اكتب مبلغ صحيح", Toast.LENGTH_SHORT).show()
-                } else {
-                    Budget.replaceDebt(this, Debt(d.id, d.who, d.total, d.paid + v, d.owe, d.note, d.t))
-                    if (cb.isChecked) {
-                        val now = System.currentTimeMillis()
-                        Budget.add(
-                            this,
-                            Entry(now, now, v, if (d.owe) "💳 رجّعت دين " + d.who else "💳 استلمت دين من " + d.who, "", !d.owe)
-                        )
-                    }
-                    refresh()
-                }
-            }
             .setNegativeButton("إلغاء", null)
-            .show()
+        T.keep(dlg, "حفظ") {
+            val v = Budget.parse(amt.text.toString()).coerceAtMost(d.left)
+            if (v <= 0) {
+                Toast.makeText(this, "اكتب مبلغ صحيح", Toast.LENGTH_SHORT).show()
+                return@keep false
+            } else {
+                Budget.replaceDebt(this, Debt(d.id, d.who, d.total, d.paid + v, d.owe, d.note, d.t, d.phone))
+                if (cb.isChecked) {
+                    val now = System.currentTimeMillis()
+                    Budget.add(
+                        this,
+                        Entry(now, now, v, if (d.owe) "💳 رجّعت دين " + d.who else "💳 استلمت دين من " + d.who, "", !d.owe)
+                    )
+                }
+                refresh()
+            }
+            true
+        }
     }
 
     private fun share(

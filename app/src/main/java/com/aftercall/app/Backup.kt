@@ -15,7 +15,7 @@ object Backup {
     const val EXT = "haulni"
 
     // كل مخازن التطبيق
-    private val STORES = listOf("settings", "notes", "budget", "blocked")
+    private val STORES = listOf("settings", "notes", "budget", "blocked", "dtmf", "remind")
 
     fun fileName(): String {
         val t = java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US)

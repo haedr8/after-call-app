@@ -106,20 +106,21 @@ class BlockedActivity : Activity() {
         why.hint = "السبب (اختياري)"
         why.layoutDirection = View.LAYOUT_DIRECTION_RTL
         box.addView(why)
-        T.dialog(this)
+        val dlg = T.dialog(this)
             .setTitle("حظر رقم")
             .setView(box)
-            .setPositiveButton("حظر") { _, _ ->
-                val n = num.text.toString()
-                if (n.filter { it.isDigit() }.length < 6) {
-                    Toast.makeText(this, "الرقم قصير", Toast.LENGTH_SHORT).show()
-                } else {
-                    Blocked.add(this, n, why.text.toString())
-                    load()
-                }
-            }
             .setNegativeButton("إلغاء", null)
-            .show()
+        T.keep(dlg, "حظر") {
+            val n = num.text.toString()
+            if (n.filter { it.isDigit() }.length < 6) {
+                Toast.makeText(this, "الرقم قصير", Toast.LENGTH_SHORT).show()
+                return@keep false
+            } else {
+                Blocked.add(this, n, why.text.toString())
+                load()
+            }
+            true
+        }
     }
 
     private fun row(e: Blocked.Item): View {

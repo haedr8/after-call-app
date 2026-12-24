@@ -36,7 +36,7 @@ mkdir -p shots
 
 # ============ كل شاشة تفتح بلا انهيار ============
 echo "===== SCREENS ====="
-SCREENS="MainActivity DialerActivity LogActivity BudgetActivity BlockedActivity SettingsActivity ContactsActivity"
+SCREENS="MainActivity DialerActivity LogActivity BudgetActivity BlockedActivity SettingsActivity ContactsActivity RemindActivity"
 for S in $SCREENS; do
   adb shell am force-stop $PKG >/dev/null 2>&1
   OUT=$(adb shell am start -W -n "$PKG/$CLSPKG.$S" 2>&1)

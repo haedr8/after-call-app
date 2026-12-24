@@ -123,7 +123,8 @@ class ContactsActivity : Activity() {
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
-        load()
+        // onResume يحمّل القائمة، ويحدّثها بعد إضافة أو تعديل جهة
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) load()
     }
 
     private fun load() {
@@ -138,7 +139,7 @@ class ContactsActivity : Activity() {
             return
         }
         grantBtn.visibility = View.GONE
-        info.text = "جارِ التحميل…"
+        if (all.isEmpty()) info.text = "جارِ التحميل…"
         // القراءة بالخلفية حتى لا تتجمّد الشاشة عند كثرة جهات الاتصال
         val my = ++gen
         Thread {
@@ -231,9 +232,9 @@ class ContactsActivity : Activity() {
         lastQ = q
         val t = q.trim().lowercase()
         shown = if (t.isEmpty()) all.toList() else {
-            val d = t.filter { it.isDigit() }
+            val d = Store.ascii(t).filter { it in '0'..'9' }
             all.filter {
-                it.name.lowercase().contains(t) || (d.isNotEmpty() && it.number.filter { x -> x.isDigit() }.contains(d))
+                it.name.lowercase().contains(t) || (d.isNotEmpty() && Store.ascii(it.number).contains(d))
             }
         }
         adapter.notifyDataSetChanged()
@@ -258,6 +259,6 @@ class ContactsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED && all.isEmpty()) load()
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) load()
     }
 }

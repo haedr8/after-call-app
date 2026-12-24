@@ -272,9 +272,13 @@ class LogActivity : Activity() {
         }
         box.setOnLongClickListener {
             T.dialog(this)
-                .setTitle(if (e.name.isNotBlank()) e.name else Store.pretty(e.number))
+                .setTitle(
+                    if (e.name.isNotBlank()) e.name
+                    else if (e.number.isBlank()) "رقم مخفي" else Store.pretty(e.number)
+                )
                 .setItems(
-                    arrayOf(
+                    // الرقم المخفي ما ينحظر من هنا (ماكو رقم)، حظره من شاشة الأرقام المحظورة
+                    if (e.number.isBlank()) arrayOf("حذف من السجل") else arrayOf(
                         "حذف من السجل",
                         if (Blocked.isBlocked(this, e.number)) "رفع الحظر" else "حظر هذا الرقم"
                     )

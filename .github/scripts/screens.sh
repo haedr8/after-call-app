@@ -377,6 +377,78 @@ assert owe(pick("Ali")) is True and owe(pick("Omar")) is False'; then
 else echo "::error::نوع الدين ينحفظ غلط"; FAIL=1; fi
 adb exec-out screencap -p > shots/36-debts.png
 
+# ============ التذكيرات ============
+# نكتب «آخر تبديل قبل 40 يوم» مباشرة بملف التطبيق ونطلق فحص التذكير نفسه
+echo "===== REMINDERS ====="
+r_has () { adb shell rm -f /sdcard/s.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/s.xml >/dev/null 2>&1; adb shell cat /sdcard/s.xml 2>/dev/null | grep -qF "$1"; }
+r_must () { if r_has "$2"; then echo "    نجح: $1"; else echo "::error::تذكيرات: $1 — ما لكيت «$2»"; FAIL=1; fi; }
+r_note () { adb shell dumpsys notification --noredact 2>/dev/null | grep -aqF "$1"; }
+# الدين: زر التذكير للي داينته فقط
+adb shell am force-stop $PKG; sleep 1
+adb shell am start -n "$PKG/$CLSPKG.BudgetActivity" >/dev/null 2>&1; sleep 3
+adb shell input keyevent 4; sleep 1
+adb shell am start -n "$PKG/$CLSPKG.BudgetActivity" >/dev/null 2>&1; sleep 3
+for _ in 1 2 3 4 5; do r_has "Omar" && break; adb shell input swipe 540 1700 540 1100 300; sleep 1; done
+tap_contains "Omar"
+r_must "زر تذكير الشخص" "ذكّره بالواتساب"
+adb exec-out screencap -p > shots/50-debt-menu.png
+tap_contains "ذكّره بالواتساب"
+r_must "الرسالة بيها المبلغ" "7,000"
+adb exec-out screencap -p > shots/51-debt-remind.png
+adb shell input keyevent 4; sleep 1; r_has "الرسالة" && adb shell input keyevent 4; sleep 1
+tap_contains "Ali"
+if r_has "ذكّره بالواتساب"; then echo "::error::زر التذكير طالع للي أنا مداين منه"; FAIL=1; else echo "    نجح: ما يطلع للي أنا مداين منه"; fi
+adb shell input keyevent 4; sleep 1
+# الدهن والنسخة
+adb shell am force-stop $PKG; sleep 1
+OLD=$(( ($(adb shell date +%s | tr -d '\r') - 40*86400) ))000
+cat > /tmp/remind.xml <<XML
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <boolean name="oil_on" value="true" />
+    <int name="oil_days" value="30" />
+    <long name="oil_last" value="$OLD" />
+    <long name="bk_first" value="$OLD" />
+</map>
+XML
+RU=$(adb shell stat -c %u /data/data/$PKG | tr -d '\r\n'); RC=$(adb shell stat -c %C /data/data/$PKG/shared_prefs | tr -d '\r\n')
+adb push /tmp/remind.xml /sdcard/remind.xml >/dev/null 2>&1
+RF=/data/data/$PKG/shared_prefs/remind.xml
+adb shell "cp /sdcard/remind.xml $RF; chown $RU:$RU $RF; chmod 660 $RF; chcon $RC $RF"
+adb shell am start -n "$PKG/$CLSPKG.RemindActivity" >/dev/null 2>&1; sleep 4
+r_must "حساب التأخير" "تأخر 10 أيام"
+adb exec-out screencap -p > shots/52-remind.png
+adb shell input keyevent 3; sleep 1
+adb shell am broadcast -a com.aftercall.app.REMIND -n "$PKG/$CLSPKG.RemindReceiver" >/dev/null 2>&1; sleep 3
+if r_note "وقت تبديل الدهن"; then echo "    نجح: إشعار الدهن"; else echo "::error::إشعار الدهن ما طلع"; FAIL=1; fi
+if r_note "احفظ نسخة من بياناتك"; then echo "    نجح: إشعار النسخة"; else echo "::error::إشعار النسخة ما طلع"; FAIL=1; fi
+adb shell cmd statusbar expand-notifications; sleep 2
+adb exec-out screencap -p > shots/53-remind-notifs.png
+adb shell cmd statusbar collapse; sleep 1
+if adb shell dumpsys alarm 2>/dev/null | grep -aq "com.aftercall.app.REMIND"; then echo "    نجح: المنبّه اليومي مسجّل"; else echo "::error::المنبّه اليومي ما انسجل"; FAIL=1; fi
+adb shell am broadcast -a com.aftercall.app.OIL_DONE -n "$PKG/$CLSPKG.RemindReceiver" >/dev/null 2>&1; sleep 2
+if r_note "وقت تبديل الدهن"; then echo "::error::الإشعار بقى بعد «بدّلته اليوم»"; FAIL=1; else echo "    نجح: «بدّلته اليوم» يسكّته"; fi
+adb shell am start -n "$PKG/$CLSPKG.RemindActivity" >/dev/null 2>&1; sleep 3
+r_must "العد بدأ من جديد" "باقي 30 يوم"
+adb exec-out screencap -p > shots/54-remind-ok.png
+tap_contains "كل كم يوم؟"; sleep 1
+adb exec-out screencap -p > shots/55-remind-days.png
+adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1
+adb shell am start -n "$PKG/$CLSPKG.SettingsActivity" --ez save_backup true >/dev/null 2>&1; sleep 5
+adb exec-out screencap -p > shots/56-backup-save.png
+TOPB=$(adb shell dumpsys activity activities | grep -m1 topResumedActivity)
+case "$TOPB" in *documentsui*) echo "    نجح: فتح حفظ الملف مباشرة" ;; *) echo "::error::ما فتح حفظ الملف: $TOPB"; FAIL=1 ;; esac
+adb shell input keyevent 4; sleep 1; adb shell input keyevent 3; sleep 1
+# مكالمتين فائتتين من رقمين: لازم يبقن ثنينهن
+if adb shell telecom get-default-dialer 2>/dev/null | grep -q "$PKG"; then
+  for M in 07700155721 07700155722; do
+    adb emu gsm call $M >/dev/null 2>&1; sleep 7; adb emu gsm cancel $M >/dev/null 2>&1; sleep 5
+  done
+  adb shell input keyevent 3
+  if r_note 07700155721 && r_note 07700155722; then echo "    نجح: كل مكالمة فائتة إلها إشعارها"; else echo "::error::إشعار مكالمة فائتة انمسح"; FAIL=1; fi
+fi
+adb shell am force-stop $PKG; sleep 1
+
 # ============ شريحتين ============
 # المحاكي بيه شريحة وحدة، فنسجّل حساب شريحة ثانية عند النظام نفسه ونفحص
 # الواجهات بالطريق الحقيقي. قبلها نتأكد أن صاحب الشريحة الوحدة ما تغيّر عليه شي.
@@ -479,7 +551,7 @@ if [ "$FOUNDDARK" = "1" ]; then
   tap_contains "داكن دائماً"
   sleep 4
   adb exec-out screencap -p > shots/30-dark-settings.png
-  for S in MainActivity DialerActivity LogActivity BudgetActivity BlockedActivity; do
+  for S in MainActivity DialerActivity LogActivity BudgetActivity BlockedActivity RemindActivity; do
     dismiss_dialogs
     adb shell am start -n "$PKG/$CLSPKG.$S" >/dev/null 2>&1
     sleep 4

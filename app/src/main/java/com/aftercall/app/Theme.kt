@@ -93,6 +93,15 @@ object T {
         else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
     )
 
+    // نافذة إدخال ما تنغلق إذا الإدخال غلط، حتى ما يضيع المكتوب.
+    // act يرجع true إذا تم الحفظ
+    fun keep(b: AlertDialog.Builder, label: String, act: () -> Boolean): AlertDialog {
+        b.setPositiveButton(label, null)
+        val d = b.show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (act()) d.dismiss() }
+        return d
+    }
+
     fun sync(c: Context) {
         val want = Night.isDark(c)
         if (want == dark && initialised) return

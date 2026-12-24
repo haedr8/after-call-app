@@ -27,7 +27,7 @@ object Blocked {
     fun add(c: Context, number: String, reason: String = "") {
         val k = key(number)
         if (k.isEmpty()) return
-        p(c).edit().putString(k, Store.cleanPhone(number) + "|" + reason.trim() + "|" +
+        p(c).edit().putString(k, Store.cleanPhone(number) + "|" + reason.trim().replace('|', ' ') + "|" +
             System.currentTimeMillis()).apply()
     }
 

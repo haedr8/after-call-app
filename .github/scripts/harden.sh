@@ -7,7 +7,7 @@ set -u
 PKG=com.haulni.app
 CLSPKG=com.aftercall.app
 FAIL=0
-SCREENS="MainActivity DialerActivity LogActivity BudgetActivity BlockedActivity SettingsActivity ContactsActivity"
+SCREENS="MainActivity DialerActivity LogActivity BudgetActivity BlockedActivity SettingsActivity ContactsActivity RemindActivity"
 SEED_OK=0
 
 adb wait-for-device

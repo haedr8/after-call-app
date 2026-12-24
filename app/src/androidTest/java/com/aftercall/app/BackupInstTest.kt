@@ -19,7 +19,7 @@ class BackupInstTest {
     private val ctx: Context
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private val STORES = listOf("settings", "notes", "budget", "blocked")
+    private val STORES = listOf("settings", "notes", "budget", "blocked", "dtmf", "remind")
 
     private fun wipe() {
         for (s in STORES) {
@@ -58,6 +58,11 @@ class BackupInstTest {
             .putBoolean(Blocked.KEY_HIDE_UNKNOWN, true)
             .commit()
 
+        val seq = "[{\"name\":\"البنك\",\"seq\":\"1,2,3#\"}]"
+        ctx.getSharedPreferences("dtmf", Context.MODE_PRIVATE).edit().putString("saved", seq).commit()
+        ctx.getSharedPreferences("remind", Context.MODE_PRIVATE).edit()
+            .putBoolean("oil_on", true).putInt("oil_days", 45).putLong("oil_last", 1_700_000_000_000L).commit()
+
         val text = Backup.export(ctx)
         assertTrue("النسخة فارغة", text.length > 100)
 
@@ -78,6 +83,12 @@ class BackupInstTest {
             linkedSetOf("أ", "ب", "ج"),
             settings.getStringSet("some_set", emptySet())
         )
+
+        // سلاسل المجيب الآلي والتذكيرات: كانت السلاسل ناقصة من النسخة
+        assertEquals(seq, ctx.getSharedPreferences("dtmf", Context.MODE_PRIVATE).getString("saved", ""))
+        assertTrue(Remind.oilOn(ctx))
+        assertEquals(45, Remind.oilDays(ctx))
+        assertEquals(1_700_000_000_000L, Remind.oilLast(ctx))
 
         // العنوان بنصّه العربي وإحداثياته
         assertEquals("بيت أبو علي، قرب الجامع", notes.getString("700155711", ""))

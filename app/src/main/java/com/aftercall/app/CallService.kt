@@ -144,6 +144,7 @@ class CallService : InCallService() {
         refreshNotif()
         CallManager.changed()
         if (m != null) finished(call, m)
+        if (CallManager.calls.isEmpty()) Remind.check(this)
     }
 
     private fun finished(call: Call, m: CallMeta) {

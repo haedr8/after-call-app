@@ -12,7 +12,7 @@ class Entry(
 
 class Debt(
     val id: Long, val who: String, val total: Long, val paid: Long,
-    val owe: Boolean, val note: String, val t: Long
+    val owe: Boolean, val note: String, val t: Long, val phone: String = ""
 ) {
     val left: Long get() = (total - paid).coerceAtLeast(0L)
 }
@@ -122,6 +122,10 @@ object Budget {
 
     fun fmt(n: Long): String = String.format(Locale.US, "%,d", n) + " د.ع"
 
+    fun remindText(d: Debt): String =
+        "السلام عليكم " + d.who + "، شلونك؟\nتذكير بسيط بالمبلغ اللي بيننا: " + fmt(d.left) +
+            "\nوقت ما يناسبك، وتسلم 🌹"
+
     fun parse(s: String): Long {
         val sb = StringBuilder()
         for (ch in s) {
@@ -172,7 +176,7 @@ object Budget {
                 out.add(
                     Debt(
                         o.getLong("id"), o.optString("w"), o.getLong("a"), o.optLong("p", 0L),
-                        o.optBoolean("owe", true), o.optString("n"), o.optLong("t")
+                        o.optBoolean("owe", true), o.optString("n"), o.optLong("t"), o.optString("ph")
                     )
                 )
             }
@@ -186,7 +190,7 @@ object Budget {
         for (d in l) {
             a.put(
                 JSONObject().put("id", d.id).put("w", d.who).put("a", d.total).put("p", d.paid)
-                    .put("owe", d.owe).put("n", d.note).put("t", d.t)
+                    .put("owe", d.owe).put("n", d.note).put("t", d.t).put("ph", d.phone)
             )
         }
         p(c).edit().putString("debts", a.toString()).apply()

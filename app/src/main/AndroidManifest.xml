@@ -162,6 +162,15 @@
             android:screenOrientation="portrait"
             android:theme="@style/Haulni.Light" />
 
+        <activity
+            android:name=".RemindActivity"
+            android:exported="false"
+            android:theme="@style/Haulni.Light" />
+
+        <receiver
+            android:name=".RemindReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".CallActionReceiver"
             android:exported="false" />

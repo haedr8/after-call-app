@@ -81,7 +81,13 @@ class SettingsActivity : Activity() {
         when (req) {
             REQ_SAVE -> {
                 val ok = try {
-                    val os = contentResolver.openOutputStream(uri)
+                    val os = try {
+                        // t = يفرّغ الملف أولاً. بدونها، الحفظ فوق نسخة أكبر يترك
+                        // بقاياها بالنهاية فيصير الملف تالف وما ينسترجع.
+                        contentResolver.openOutputStream(uri, "wt")
+                    } catch (e: Exception) {
+                        contentResolver.openOutputStream(uri)
+                    }
                     if (os == null) {
                         false
                     } else {
@@ -91,6 +97,7 @@ class SettingsActivity : Activity() {
                 } catch (e: Exception) {
                     false
                 }
+                if (ok) Remind.backupSaved(this)
                 toast(if (ok) "تم حفظ النسخة ✅" else "تعذر حفظ الملف")
             }
             REQ_OPEN -> {
@@ -112,6 +119,9 @@ class SettingsActivity : Activity() {
                         val r = Backup.import(this, text)
                         toast(r.message)
                         if (r.ok) {
+                            // عنده ملف نسخة، فما نذكّره هسه
+                            Remind.backupSaved(this)
+                            Remind.schedule(this)
                             Night.invalidate()
                             T.sync(this)
                             recreate()
@@ -236,7 +246,7 @@ class SettingsActivity : Activity() {
             T.label(
                 this,
                 "تحفظ ملفاً على جهازك فيه كل شيء: الرسائل الجاهزة، المصاريف، " +
-                    "ملاحظات الأرقام، الأرقام المحظورة والإعدادات. لا يُرسل لأي مكان.",
+                    "الديون، عناوين الزباين، الأرقام المحظورة، التذكيرات والإعدادات. لا يُرسل لأي مكان.",
                 13f, T.MUTED
             )
         )
@@ -274,6 +284,8 @@ class SettingsActivity : Activity() {
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         setContentView(sv)
+        // من إشعار «احفظ نسخة» أو شاشة التذكيرات: نفتح الحفظ مباشرة
+        if (savedInstanceState == null && intent.getBooleanExtra("save_backup", false)) saveBackupFile()
     }
 
     // قائمة الأزرار: كل زر يُعدَّل لحاله ويُحفظ فوراً، والاستعادة الافتراضية تحتاج تأكيداً

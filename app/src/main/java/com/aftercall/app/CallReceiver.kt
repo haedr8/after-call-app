@@ -57,12 +57,17 @@ object Notifier {
         }
     }
 
+    fun missedId(number: String): Int = 10_000 + Math.floorMod(Store.ascii(number).takeLast(9).hashCode(), 9_000) * 1_000
+
     fun show(
-        ctx: Context, id: Int, title: String, number: String, name: String,
+        ctx: Context, id0: Int, title: String, number: String, name: String,
         alert: Boolean = true, type: Int = 0, sim: String = ""
     ) {
         if (type != 0 && !Store.allows(ctx, type)) return
         val missed = type == 3 || type == 5
+        // كل رقم فائت له إشعاره: كان الإشعار واحداً، فأي مكالمة بعد الفائتة تمسحها
+        // وما تعرف منو دگ عليك
+        val id = if (missed) missedId(number) else id0
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel("after_call3") == null) {
             val ch = NotificationChannel(
@@ -171,6 +176,7 @@ class CallReceiver : BroadcastReceiver() {
                     else -> 0
                 }
                 p.edit().putBoolean("active", false).putString("kind", "").apply()
+                Remind.check(context)
                 if (type == 0) return
                 Notifier.show(context.applicationContext, 1, "انتهت المكالمة", "", "", true, type)
             }

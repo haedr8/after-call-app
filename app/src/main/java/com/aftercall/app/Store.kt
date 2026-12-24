@@ -60,14 +60,24 @@ object Ui {
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
                 )
                 top = b.top
-                bottom = b.bottom
+                // ومع لوحة المفاتيح، وإلا غطّت آخر القائمة
+                bottom = maxOf(b.bottom, ins.getInsets(WindowInsets.Type.ime()).bottom)
             } else {
                 @Suppress("DEPRECATION")
                 top = ins.systemWindowInsetTop
                 @Suppress("DEPRECATION")
                 bottom = ins.systemWindowInsetBottom
             }
-            view.setPadding(side, top + vert, side, bottom + vert)
+            // داخل قائمة تنسحب: الحشو على القائمة نفسها، حتى ما يمر المحتوى
+            // ورا الساعة والبطارية وتختلط الكتابة
+            val p = view.parent
+            if (p is android.widget.ScrollView) {
+                p.setPadding(0, top, 0, bottom)
+                view.setPadding(side, vert, side, vert)
+            } else {
+                if (view is android.widget.ListView) view.clipToPadding = true
+                view.setPadding(side, top + vert, side, bottom + vert)
+            }
             ins
         }
     }
@@ -176,6 +186,20 @@ object Store {
     }
 
     fun waIntent(c: Context, number: String, text: String, pkg: String?): Intent {
+        // بدون رقم: المستخدم يختار المحادثة من واتساب نفسه. كان يفتح رقم «964»
+        // الناقص فيطلع خطأ من واتساب.
+        if (number.isBlank()) {
+            if (text.isBlank()) {
+                val home = pkg?.let { c.packageManager.getLaunchIntentForPackage(it) }
+                if (home != null) return home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (pkg != null) {
+                return Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg)
+                    .putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=" + Uri.encode(text)))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         val url = "https://wa.me/" + waNumber(c, number) +
             (if (text.isBlank()) "" else "?text=" + Uri.encode(text))
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
@@ -186,7 +210,7 @@ object Store {
 
     // ---- ملاحظات الأرقام ----
     private fun key(number: String): String {
-        val d = number.filter { it.isDigit() }
+        val d = ascii(number).filter { it in '0'..'9' }
         return if (d.length > 9) d.takeLast(9) else d
     }
 
@@ -216,12 +240,14 @@ object Store {
     fun getAddr(c: Context, number: String): Addr {
         val k = key(number)
         if (k.isEmpty()) return Addr("", 0.0, 0.0, 0L)
-        val p = notes(c)
+        // القراءة من all لا من getFloat: الاستعادة القديمة من الحافظة كانت
+        // تحفظ الموقع كنص، فينهار التطبيق من يفتح رقم الزبون. هذي تقرأ الاثنين.
+        val m = notes(c).all
         return Addr(
-            p.getString(k, "") ?: "",
-            p.getFloat("$k#lat", 0f).toDouble(),
-            p.getFloat("$k#lon", 0f).toDouble(),
-            p.getLong("$k#at", 0L)
+            m[k]?.toString() ?: "",
+            m["$k#lat"]?.toString()?.toDoubleOrNull() ?: 0.0,
+            m["$k#lon"]?.toString()?.toDoubleOrNull() ?: 0.0,
+            m["$k#at"]?.toString()?.toLongOrNull() ?: 0L
         )
     }
 
@@ -322,7 +348,12 @@ object Store {
             val ks = n.keys()
             while (ks.hasNext()) {
                 val k = ks.next()
-                ed.putString(k, n.getString(k))
+                val v = n.getString(k)
+                when {
+                    k.endsWith("#lat") || k.endsWith("#lon") -> v.toFloatOrNull()?.let { ed.putFloat(k, it) }
+                    k.endsWith("#at") -> v.toLongOrNull()?.let { ed.putLong(k, it) }
+                    else -> ed.putString(k, v)
+                }
             }
             ed.apply()
             for (k in boolKeys) {

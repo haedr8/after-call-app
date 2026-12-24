@@ -174,6 +174,7 @@ class MainActivity : Activity() {
         // ---- قائمة ----
         val list = T.card(this)
         list.setPadding(dp(16), dp(4), dp(16), dp(4))
+        listRow(list, R.drawable.ic_notif, "التذكيرات (الدهن والنسخة)", false) { startActivity(Intent(this, RemindActivity::class.java)) }
         listRow(list, R.drawable.ic_tune, "الإعدادات", false) { startActivity(Intent(this, SettingsActivity::class.java)) }
         listRow(list, R.drawable.ic_shield, "مركز الإعداد والأذونات", false) { startActivity(Intent(this, SetupActivity::class.java)) }
         listRow(list, R.drawable.ic_info, "كيف يعمل التطبيق", false) { showHow() }
@@ -337,6 +338,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        Remind.check(this)
     }
 
     private fun refresh() {
