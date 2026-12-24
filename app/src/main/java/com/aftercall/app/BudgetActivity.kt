@@ -182,7 +182,7 @@ class BudgetActivity : Activity() {
         val owedTotal = active.filter { !it.owe }.sumOf { it.left }
         val dc = T.card(this)
         dc.addView(T.label(this, "💳 الديون", 16f, T.INK, true))
-        dc.addView(T.label(this, "أنا مداين للناس: " + Budget.fmt(oweTotal), 14f, if (oweTotal > 0) red else T.INK, true), T.gap(this, 6))
+        dc.addView(T.label(this, "أنا مداين من الناس: " + Budget.fmt(oweTotal), 14f, if (oweTotal > 0) red else T.INK, true), T.gap(this, 6))
         dc.addView(T.label(this, "داينت الناس: " + Budget.fmt(owedTotal), 14f, if (owedTotal > 0) T.OK else T.INK, true), T.gap(this, 2))
         for (d in active.sortedByDescending { it.t }) {
             val r = T.card(this)
