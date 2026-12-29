@@ -194,7 +194,13 @@ class DialerActivity : Activity() {
         T.iconStart(this, b, R.drawable.ic_call, 0xFFFFFFFF.toInt(), 22)
         b.contentDescription = "اتصال من " + s.full
         // الضغطة تفتح نافذة الخيارات (اتصال، واتساب، ...) قبل الاتصال
-        b.setOnClickListener { doCall(if (number.isEmpty()) null else s) }
+        // أكواد مثل ‎*133#‎ ما إلها واتساب ولا رسالة، فتنطلب مباشرة
+        b.setOnClickListener {
+            if (number.any { it == '*' || it == '#' }) {
+                pendingSim = s
+                Phone.place(this, number.toString(), s)
+            } else doCall(if (number.isEmpty()) null else s)
+        }
         // الضغط المطوّل يتصل مباشرة من هذه الشريحة بدون نافذة
         b.setOnLongClickListener {
             if (number.isNotEmpty()) {

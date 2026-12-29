@@ -506,24 +506,43 @@ if adb shell telecom get-default-dialer 2>/dev/null | grep -q "$PKG"; then
   adb exec-out screencap -p > shots/46-dual-after.png
   if ui_has "اتصال من شريحة"; then echo "    نجح: بعد المكالمة يرجع بنفس الشريحة"; else echo "::warning::نافذة ما بعد المكالمة ما ظهرت أو بدون شريحة"; fi
   adb shell input keyevent 4; sleep 1
-  # صادرة: نضغط زر كل شريحة ونسأل النظام من أي حساب طلعت
-  for N in 1 2; do
+  # صادرة: ضغطة الشريحة تفتح النافذة وزرها يتصل، والضغط المطوّل يتصل مباشرة.
+  # كل محاولة برقم مختلف حتى ما تنجح بسبب سجل المحاولة اللي قبلها
+  for CASE in "1 tap 1" "2 tap 2" "2 long 3"; do
+    read -r N HOW LAST <<< "$CASE"
     adb shell am force-stop $PKG >/dev/null 2>&1; sleep 2
     adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1; sleep 4
-    for D in 0 7 7 0 1 1; do tap_text "$D" >/dev/null; done
-    adb logcat -c
-    tap_contains "text=\"شريحة $N"; sleep 3
-    adb exec-out screencap -p > shots/47-dual-out-$N.png
+    for D in 0 7 7 0 1 $LAST; do tap_text "$D" >/dev/null; done
+    if [ $HOW = tap ]; then
+      tap_contains "text=\"شريحة $N"; sleep 2
+      must "ضغطة الشريحة $N تفتح النافذة" "اتصال من شريحة $N"
+      adb exec-out screencap -p > shots/47-dual-window-$N.png
+      tap_text "اتصال من شريحة $N"; sleep 3
+    else
+      adb shell rm -f /sdcard/lp.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/lp.xml >/dev/null 2>&1
+      B=$(adb shell cat /sdcard/lp.xml 2>/dev/null | tr '>' '\n' | grep -F "text=\"شريحة $N" | grep -o 'bounds="[^"]*"' | head -1 | grep -o '[0-9]\+')
+      X=$(( ($(echo "$B"|sed -n 1p)+$(echo "$B"|sed -n 3p))/2 )); Y=$(( ($(echo "$B"|sed -n 2p)+$(echo "$B"|sed -n 4p))/2 ))
+      adb shell input swipe $X $Y $X $Y 900; sleep 3
+    fi
+    adb exec-out screencap -p > shots/48-dual-out-$N-$HOW.png
     WANT="$SIM1"; [ $N = 2 ] && WANT=TESTSIM2
-    echo "    صادرة من شريحة $N (المتوقع $WANT):"
-    adb shell content query --uri content://call_log/calls --projection number:subscription_id --sort "date\ DESC" 2>/dev/null | head -2 | sed 's/^/      /'
-    adb shell dumpsys telecom 2>/dev/null | grep -aiE "phoneAccount|TargetPhoneAccount|SET_PHONE_ACCOUNT|START_OUTGOING" | tail -4 | cut -c1-200 | sed 's/^/      /'
-    adb emu gsm cancel 077011 >/dev/null 2>&1
     adb shell input keyevent 6 >/dev/null 2>&1; sleep 4
     adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard >/dev/null 2>&1
     adb shell content query --uri content://call_log/calls --projection number:subscription_id --sort "date\ DESC" 2>/dev/null | head -1 | tee /tmp/last.txt | sed 's/^/      آخر سجل: /'
-    if grep -q "subscription_id=$WANT" /tmp/last.txt; then echo "    نجح: طلعت من الشريحة الصح"; else echo "::error::صادرة شريحة $N طلعت من حساب ثاني"; FAIL=1; fi
+    if grep -q "number=07701$LAST," /tmp/last.txt && grep -q "subscription_id=$WANT" /tmp/last.txt; then
+      echo "    نجح: شريحة $N ($HOW) طلعت من الشريحة الصح"
+    else
+      echo "::error::صادرة شريحة $N ($HOW) ما طلعت أو طلعت من حساب ثاني"; FAIL=1
+    fi
   done
+  # كود رصيد: ينطلب مباشرة بدون نافذة الخيارات
+  adb shell am force-stop $PKG >/dev/null 2>&1; sleep 2
+  adb shell am start -n "$PKG/$CLSPKG.DialerActivity" >/dev/null 2>&1; sleep 4
+  for D in "*" 1 3 3 "#"; do tap_text "$D" >/dev/null; done
+  tap_contains 'text="شريحة 1'; sleep 3
+  adb exec-out screencap -p > shots/49-dual-ussd.png
+  if ui_has "اتصال واتساب"; then echo "::error::كود الرصيد فتح نافذة الخيارات"; FAIL=1; else echo "    نجح: كود الرصيد انطلب مباشرة"; fi
+  adb shell input keyevent 4; sleep 1; adb shell input keyevent 6 >/dev/null 2>&1; sleep 2
 fi
 adb shell telecom unregister-phone-account $SIMCOMP TESTSIM2 0 >/dev/null 2>&1
 adb shell input keyevent 6 >/dev/null 2>&1; adb shell telecom cleanup-stuck-calls >/dev/null 2>&1
